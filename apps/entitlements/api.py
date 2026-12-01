@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
 from rest_framework.response import Response
@@ -18,6 +18,16 @@ class GrantSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Entitlements"],
+        summary="List organization entitlements",
+        description=(
+            "Requires seats.view. Includes inactive/expired/revoked grants; "
+            "paginated, 50 per page. Does not provision or purchase entitlements."
+        ),
+    ),
+)
 class GrantListView(ListAPIView):
     serializer_class = GrantSerializer
 
@@ -36,6 +46,15 @@ class SeatSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Entitlements"],
+        summary="List assigned seats",
+        description=(
+            "Requires seats.view. Grant must belong to this organization; paginated, 50 per page."
+        ),
+    ),
+)
 class SeatListView(ListAPIView):
     serializer_class = SeatSerializer
 
@@ -54,7 +73,35 @@ class SeatListView(ListAPIView):
         return SeatAssignment.objects.filter(grant=grant)
 
 
+@extend_schema_view(
+    put=extend_schema(
+        tags=["Entitlements"],
+        summary="Assign a user seat",
+        description=(
+            "Requires seats.manage. No request body. Target must be an active "
+            "organization member; grant must be active and have capacity. "
+            "Idempotent: first and repeated assignment both return 200."
+        ),
+    ),
+    delete=extend_schema(
+        tags=["Entitlements"],
+        summary="Release a user seat",
+        description=(
+            "Requires seats.manage. No request body. Returns 204 even when this "
+            "user has no assignment. Grant must belong to this organization."
+        ),
+    ),
+)
 class SeatDetailView(APIView):
+    schema_errors = {
+        "put": {
+            409: (
+                "inactive_entitlement or seat_capacity_exceeded: grant is inactive or "
+                "no seat capacity remains."
+            )
+        }
+    }
+
     @extend_schema(request=None, responses={200: SeatSerializer})
     def put(self, request, organization_id, grant_id, user_id):
         assignment = assign_seat(
@@ -93,6 +140,18 @@ class OrganizationSectionSerializer(serializers.Serializer):
     features = SectionFeatureSerializer(many=True, read_only=True)
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Entitlements"],
+        summary="List your product sections and access",
+        description=(
+            "Requires sections.view. Unpaginated product array. licensed means "
+            "active grant; assigned means your seat; can_access requires both. This"
+            " commercial gate does not replace product-level resource "
+            "authorization."
+        ),
+    ),
+)
 class OrganizationSectionsView(APIView):
     @extend_schema(responses=OrganizationSectionSerializer(many=True))
     def get(self, request, organization_id):

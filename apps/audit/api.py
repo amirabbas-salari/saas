@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
 
@@ -14,6 +15,16 @@ class AuditSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Audit"],
+        summary="List organization audit history",
+        description=(
+            "Requires audit.view in this organization; paginated, 50 per page. "
+            "Tokens and passwords are not included."
+        ),
+    ),
+)
 class AuditListView(ListAPIView):
     serializer_class = AuditSerializer
 

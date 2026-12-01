@@ -2,7 +2,24 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## انتخاب خودکار دیتابیس — آخرین اجرا
+## Swagger و پوشش تمام APIها — آخرین اجرا
+
+- PostgreSQL واقعی موقت: **۲۰۲ تست موفق، ۱ skip** (guard مخصوص SQLite).
+- SQLite: **۱۹۷ تست موفق، ۶ skip** (تست‌های مختص PostgreSQL).
+- ۱۰ تست جدید برای اعتبارسنجی schema و برابری مسیر/متدهای URL resolver با OpenAPI،
+  خلاصه/شرح/tag، یکتایی operationId، UUID، صفحه‌بندی، فیلدهای اجباری PATCH، aliasها،
+  پاسخ‌های بدون بدنه، خطاهای دامنه و session/CSRF اضافه شد.
+- **۲۵ مسیر / ۲۹ عملیات** مستند است؛ هر API جدید زیر api/health باید از تست پوشش عبور کند.
+- دسترسی UI با نشست واقعی، redirect ورود، محافظت schema، no-store، وجود assetهای محلی،
+  چرخش CSRF بعد از login، رد توکن قبلی و بسته‌شدن نشست پس از logout آزموده شد.
+- JavaScript رندرشده interceptor با Node.js اجرا شد: خواندن توکن جدید در هر mutation،
+  حذف header قدیمی با حروف متفاوت، و نفرستادن CSRF/credentials به origin خارجی.
+  این آزمون جای آزمون E2E مرورگر واقعی را نمی‌گیرد؛ CI اکنون Node.js را صریح نصب می‌کند.
+- lint/format، system check، نبود migration جاافتاده و OpenAPI با validate/fail-on-warn موفق‌اند.
+- assetها با sidecar pin شده و بدون CDN هستند. production همچنان به collectstatic و static server نیاز دارد.
+- pgserver فقط ابزار موقت تست بود؛ وابستگی runtime نیست. Docker و مرورگر واقعی اجرا نشده‌اند.
+
+## انتخاب خودکار دیتابیس — گزارش اجرای قبلی
 
 - PostgreSQL واقعی موقت: **۱۹۲ تست موفق، ۱ skip** (guard مخصوص SQLite).
 - SQLite: **۱۸۷ تست موفق، ۶ skip** (تست‌های مختص PostgreSQL).
