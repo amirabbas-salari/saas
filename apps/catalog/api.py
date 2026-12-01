@@ -1,5 +1,8 @@
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
+from rest_framework.permissions import IsAuthenticated
+
+from apps.organizations.selectors import HasActiveOrganizationMembership
 
 from .models import Feature, Product
 
@@ -21,5 +24,6 @@ class ProductSerializer(serializers.ModelSerializer):
 
 
 class ProductListView(ListAPIView):
+    permission_classes = [IsAuthenticated, HasActiveOrganizationMembership]
     serializer_class = ProductSerializer
     queryset = Product.objects.prefetch_related("features").all()

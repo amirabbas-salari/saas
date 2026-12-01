@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
 
+from apps.organizations.policy import PlatformPermission
 from apps.organizations.selectors import membership_for
 
 from .models import AuditEntry
@@ -18,5 +19,7 @@ class AuditListView(ListAPIView):
 
     def get_queryset(self):
         org_id = self.kwargs["organization_id"]
-        membership_for(user=self.request.user, organization_id=org_id, manage=True)
+        membership_for(
+            user=self.request.user, organization_id=org_id, permission=PlatformPermission.AUDIT_VIEW
+        )
         return AuditEntry.objects.filter(organization_id=org_id)

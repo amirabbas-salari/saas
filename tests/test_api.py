@@ -17,7 +17,7 @@ def test_me_excludes_sensitive_fields(client, owner):
     assert "password" not in response.data and "email" not in response.data
 
 
-def test_catalog_nested_features(client, feature):
+def test_catalog_nested_features(client, feature, org):
     response = client.get(reverse("products"))
     assert response.status_code == 200
     assert response.data["results"][0]["features"][0]["id"] == str(feature.id)

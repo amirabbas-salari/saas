@@ -27,8 +27,13 @@ def outsider(db):
 
 
 @pytest.fixture
-def org(owner):
-    return create_organization(actor=owner, name="First Organization")
+def platform_operator(db):
+    return get_user_model().objects.create_superuser(username="platform-operator", password=None)
+
+
+@pytest.fixture
+def org(owner, platform_operator):
+    return create_organization(actor=platform_operator, owner=owner, name="First Organization")
 
 
 @pytest.fixture

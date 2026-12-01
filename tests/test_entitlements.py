@@ -61,8 +61,10 @@ def test_cannot_assign_inactive_member(owner, org, grant, membership, member):
         seat(owner, org, grant, member)
 
 
-def test_grant_cannot_be_used_under_other_org(client, owner, org, grant, outsider):
-    other = create_organization(actor=outsider, name="Other")
+def test_grant_cannot_be_used_under_other_org(
+    client, owner, org, grant, outsider, platform_operator
+):
+    other = create_organization(actor=platform_operator, owner=outsider, name="Other")
     Membership.objects.create(organization=other, user=owner, role="owner")
     url = reverse("seat", args=[other.id, grant.id, owner.id])
     assert client.put(url).status_code == 404

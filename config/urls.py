@@ -5,10 +5,17 @@ from drf_spectacular.views import SpectacularAPIView
 from apps.accounts.api import MeView
 from apps.audit.api import AuditListView
 from apps.catalog.api import ProductListView
-from apps.entitlements.api import GrantListView, SeatDetailView, SeatListView
+from apps.entitlements.api import (
+    GrantListView,
+    OrganizationSectionsView,
+    SeatDetailView,
+    SeatListView,
+)
 from apps.organizations.api import (
+    AccessOptionsView,
     InvitationAcceptView,
     InvitationCreateView,
+    MembershipAccessView,
     MembershipDetailView,
     MembershipListView,
     OrganizationDetailView,
@@ -24,7 +31,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api-auth/", include("rest_framework.urls")),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/v1/me/", MeView.as_view(), name="me"),
+    path("api/v1/accounts/", include("apps.accounts.urls")),
+    path("api/v1/me/", MeView.as_view(), name="me"),  # Backward-compatible alias.
     path("api/v1/products/", ProductListView.as_view(), name="products"),
     path("api/v1/organizations/", OrganizationListView.as_view(), name="organizations"),
     path("api/v1/organizations/<uuid:pk>/", OrganizationDetailView.as_view(), name="organization"),
@@ -34,6 +42,13 @@ urlpatterns = [
     path(
         org + "memberships/<uuid:membership_id>/", MembershipDetailView.as_view(), name="membership"
     ),
+    path(org + "access-options/", AccessOptionsView.as_view(), name="access-options"),
+    path(
+        org + "memberships/<uuid:membership_id>/access/",
+        MembershipAccessView.as_view(),
+        name="membership-access",
+    ),
+    path(org + "sections/", OrganizationSectionsView.as_view(), name="sections"),
     path(org + "grants/", GrantListView.as_view(), name="grants"),
     path(org + "grants/<uuid:grant_id>/seats/", SeatListView.as_view(), name="seats"),
     path(
