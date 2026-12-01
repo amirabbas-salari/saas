@@ -1,1 +1,104 @@
-# saas
+# SaaS Platform — Django backend
+
+هسته اولیه یک پلتفرم چندمحصولی و چندسازمانی با معماری **Modular Monolith**.
+این نسخه شروع پیاده‌سازی است، نه محصول کامل یا آماده production.
+
+- [معماری، فرض‌ها، محدودیت‌ها و مراحل بعد](docs/architecture.md)
+- [قرارداد API و رویدادها](docs/api.md)
+
+## پیاده‌سازی‌شده
+
+- Django 5.2 LTS + DRF، User سفارشی UUID، session و CSRF.
+- سازمان، عضویت چندسازمانی و نقش‌های owner/admin/member؛ محافظت از آخرین مالک.
+- دعوت امن و یک‌بارمصرف **کاربران مرکزی موجود**؛ تحویل دستی توکن، بدون ایمیل فعلاً.
+- کاتالوگ محصول/قابلیت، entitlement دستی داخلی، تخصیص/آزادسازی idempotent صندلی.
+- کنترل ظرفیت با قفل PostgreSQL؛ آزادسازی صندلی هنگام غیرفعال‌شدن عضویت.
+- گیت تجاری دسترسی (جدا از permission منابع HiFlow).
+- Audit و Outbox اتمیک، helper تحویل با retry و Inbox برای dedupe اثرات DB.
+- migration، تست API/دامنه/CSRF/هم‌زمانی، OpenAPI و CI با PostgreSQL.
+
+**هنوز انجام نشده:** OIDC/SSO، پرداخت و subscription واقعی، ledger اعتبار، اتصال HiFlow،
+ایمیل دعوت و ثبت‌نام عمومی، اعلان‌ها، broker/worker واقعی، reconciliation و مهاجرت legacy.
+
+## اجرای محلی با Docker (پیشنهادی)
+
+```bash
+cp .env.example .env
+docker compose up --build
+# در ترمینال دیگر؛ یک‌بار برای داده نمایشی (رمز به‌صورت تعاملی پرسیده می‌شود):
+docker compose exec web python manage.py bootstrap_demo
+# در صورت نیاز به bootstrap حساب از طریق ادمین:
+docker compose exec web python manage.py createsuperuser
+```
+
+API: `http://localhost:8000/api/v1/organizations/`.
+ورود با حساب demo: `http://localhost:8000/api-auth/login/`.
+کاربر demo دسترسی ادمین ندارد. برای POST/PUT/PATCH/DELETE از session + CSRF استفاده کنید؛
+نشست ایجادشده از صفحه ورود قابل استفاده در frontend هم‌مبدأ است.
+Compose فقط برای توسعه است و PostgreSQL را روی میزبان publish نمی‌کند.
+
+## اجرای سریع بدون Docker (SQLite؛ فقط بررسی محلی)
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+export USE_SQLITE=1
+python manage.py migrate
+python manage.py bootstrap_demo
+python manage.py runserver 0.0.0.0:8000
+```
+
+SQLite تضمین قفل سطر/کنترل رقابت ندارد؛ برای استقرار یا آزمون نهایی استفاده نشود.
+تحویل outbox روی SQLite عمداً خطا می‌دهد. هیچ رمز یا کاربر پیش‌فرض خودکار ساخته نمی‌شود.
+در preview از نشانی همان preview استفاده کنید؛ frontend نباید localhost کاربر را برای API صدا بزند.
+
+## تست و بررسی کیفیت
+
+```bash
+. .venv/bin/activate
+ruff check .
+ruff format --check .
+pytest -q  # SQLite: تست‌های مختص PostgreSQL skip می‌شوند
+USE_SQLITE=1 python manage.py makemigrations --check --dry-run
+USE_SQLITE=1 python manage.py spectacular --file /tmp/openapi.yaml --validate --fail-on-warn
+```
+
+برای همه تست‌های هم‌زمانی با PostgreSQL:
+
+```bash
+# DB role باید مجوز ساخت test database داشته باشد؛ هرگز DB production را هدف نگیرید.
+export TEST_POSTGRES=1 POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432
+export POSTGRES_DB=saas POSTGRES_USER=saas POSTGRES_PASSWORD='your-local-password'
+pytest -q
+```
+
+یا در محیط Compose (متغیرهای DB از .env خوانده می‌شوند):
+
+```bash
+docker compose exec -e TEST_POSTGRES=1 web pytest -q
+```
+
+CI همین تست‌ها، migration و اعتبارسنجی schema را روی PostgreSQL 16 اجرا می‌کند.
+تست‌ها شامل tenant isolation، نقش‌ها، دعوت منقضی/تکراری، اتمیک بودن outbox/audit،
+ظرفیت صندلی، CSRF، retry، dedupe و رقابت واقعی برای آخرین صندلی/مالک هستند.
+`requirements.txt` قفل وابستگی‌هاست؛ هنگام ارتقا، `requirements.in` را هم حفظ و CI را اجرا کنید.
+
+## استقرار
+
+`config.settings.production` secret قوی و hostهای صریح می‌خواهد و HTTPS/secure cookie فعال دارد.
+متغیرهای اصلی: `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` (comma-separated),
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`.
+
+```bash
+export DJANGO_SETTINGS_MODULE=config.settings.production
+python manage.py check --deploy
+python manage.py migrate --noinput  # release job، نه در شروع هر worker
+python manage.py collectstatic --noinput
+gunicorn config.wsgi:application --bind 0.0.0.0:8000
+```
+
+staticfiles باید توسط reverse proxy/storage سرو شود؛ Gunicorn فایل ادمین را سرو نمی‌کند.
+TLS باید جلوی سرویس باشد؛ تنظیم proxy header فقط پس از مشخص‌شدن proxy قابل اعتماد.
+ایمیج با کاربر non-root اجرا می‌شود. OIDC، rate limit ورود، broker، مانیتورینگ، backup/restore،
+سیاست داده و بازبینی امنیتی پیش‌نیاز انتشار عمومی‌اند؛ این مخزن فعلاً آن‌ها را کامل نمی‌کند.
