@@ -1,7 +1,9 @@
 import os
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+from config.database import database_config
+from config.environment import BASE_DIR, load_environment
+
+load_environment()
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 DEBUG = False
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
@@ -46,17 +48,8 @@ TEMPLATES = [
         },
     }
 ]
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "saas"),
-        "USER": os.environ.get("POSTGRES_USER", "saas"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
-        "HOST": os.environ.get("POSTGRES_HOST", "db"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        "CONN_MAX_AGE": 60,
-    }
-}
+DATABASES = {"default": database_config(BASE_DIR)}
+
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.backends.RateLimitedModelBackend"]
 # Shared database-backed limits, including Django admin and api-auth login forms.

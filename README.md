@@ -29,6 +29,8 @@
 
 ```bash
 cp .env.example .env
+# پیش از Compose، در .env مقدارهای POSTGRES_DB/USER/PASSWORD را پر کنید و POSTGRES_HOST=db بگذارید.
+# نمونه توسعه: DB=saas، USER=saas، PASSWORD=local-development-only
 docker compose up --build
 # در ترمینال دیگر؛ یک اپراتور مرکزی بسازید (مثلاً با username=central-admin):
 docker compose exec web python manage.py createsuperuser
@@ -48,12 +50,43 @@ Compose فقط برای توسعه است و PostgreSQL را روی میزبان
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-export USE_SQLITE=1
+# بدون .env هم SQLite انتخاب می‌شود؛ در صورت نیاز:
+cp .env.example .env
 python manage.py migrate
 python manage.py createsuperuser  # مثال: central-admin
 python manage.py bootstrap_demo --operator central-admin
 python manage.py runserver 0.0.0.0:8000
 ```
+
+### انتخاب خودکار دیتابیس و خواندن .env
+
+فایل `.env` ریشه پروژه خودکار خوانده می‌شود؛ نیازی به `source .env` نیست. متغیرهای محیط
+سیستم/کانتینر اولویت دارند، حتی اگر خالی باشند. مقادیر رمز به‌صورت literal خوانده می‌شوند
+و عبارت‌هایی مثل `${VALUE}` داخل رمز جایگزین نمی‌شوند.
+
+در تنظیمات local، نبودن فایل یا خالی/ناقص بودن هرکدام از چهار متغیر ضروری زیر، SQLite
+را در مسیر `db.sqlite3` ریشه پروژه انتخاب می‌کند:
+
+```dotenv
+POSTGRES_DB=saas
+POSTGRES_USER=saas
+POSTGRES_PASSWORD=your-local-password
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
+```
+
+با پرکردن هر چهار مقدار و راه‌اندازی مجدد، PostgreSQL انتخاب می‌شود؛ پورت اختیاری است
+و مقدار پیش‌فرض آن 5432 است. برای Compose از `POSTGRES_HOST=db` استفاده کنید.
+`USE_SQLITE=1` برای سازگاری هنوز در local قابل استفاده است؛ اگر قبلاً آن را تنظیم کرده‌اید،
+برای انتخاب خودکار PostgreSQL حذفش کنید یا صفر بگذارید.
+
+این fallback **فقط انتخاب تنظیمات در شروع توسعه** است؛ خطای اتصال، رمز اشتباه یا پورت
+نامعتبر پس از تنظیم کامل، باعث جابه‌جایی به SQLite نمی‌شود. در production، اطلاعات
+PostgreSQL باید کامل باشد و SQLite یا تنظیم ناقص با خطای صریح رد می‌شود. حالت
+`TEST_POSTGRES=1` هم به همین شکل PostgreSQL واقعی و تنظیم کامل می‌خواهد.
+
+پس از تعویض backend، `python manage.py migrate` را برای دیتابیس مقصد اجرا کنید.
+داده‌های SQLite خودکار به PostgreSQL منتقل نمی‌شوند؛ انتقال داده نیازمند فرایند جداگانه است.
 
 SQLite تضمین قفل سطر/کنترل رقابت ندارد؛ برای استقرار یا آزمون نهایی استفاده نشود.
 تحویل outbox روی SQLite عمداً خطا می‌دهد. هیچ رمز یا کاربر پیش‌فرض خودکار ساخته نمی‌شود.
@@ -66,8 +99,8 @@ SQLite تضمین قفل سطر/کنترل رقابت ندارد؛ برای اس
 ruff check .
 ruff format --check .
 pytest -q  # SQLite: تست‌های مختص PostgreSQL skip می‌شوند
-USE_SQLITE=1 python manage.py makemigrations --check --dry-run
-USE_SQLITE=1 python manage.py spectacular --file /tmp/openapi.yaml --validate --fail-on-warn
+python manage.py makemigrations --check --dry-run
+python manage.py spectacular --file /tmp/openapi.yaml --validate --fail-on-warn
 ```
 
 برای همه تست‌های هم‌زمانی با PostgreSQL:
