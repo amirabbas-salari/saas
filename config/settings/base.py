@@ -58,6 +58,12 @@ DATABASES = {
     }
 }
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.RateLimitedModelBackend"]
+# Shared database-backed limits, including Django admin and api-auth login forms.
+# REMOTE_ADDR must be set safely by the infrastructure; arbitrary XFF is never trusted.
+ACCOUNTS_LOGIN_WINDOW_SECONDS = 15 * 60
+ACCOUNTS_LOGIN_PAIR_LIMIT = 5
+ACCOUNTS_LOGIN_IP_LIMIT = 30
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

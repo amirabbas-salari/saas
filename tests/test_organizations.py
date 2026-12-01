@@ -13,29 +13,33 @@ from config.exceptions import DomainError
 pytestmark = pytest.mark.django_db
 
 
-def test_create_org_and_owner_and_events(client, owner):
-    response = client.post(reverse("organizations"), {"name": "Acme"})
-    assert response.status_code == 201
-    org = Organization.objects.get(pk=response.data["id"])
+def test_create_org_and_owner_and_events(owner, platform_operator):
+    org = create_organization(actor=platform_operator, owner=owner, name="Acme")
     assert Membership.objects.get(organization=org, user=owner).role == "owner"
+    assert not Membership.objects.filter(organization=org, user=platform_operator).exists()
     assert AuditEntry.objects.filter(organization=org, action="organization.created").count() == 1
     assert OutboxEvent.objects.get(organization=org).aggregate_version == 1
 
 
-def test_business_and_events_rollback_together(owner, monkeypatch):
+def test_public_organization_creation_is_disabled(client):
+    assert client.post(reverse("organizations"), {"name": "Acme"}).status_code == 405
+    assert not Organization.objects.exists()
+
+
+def test_business_and_events_rollback_together(owner, monkeypatch, platform_operator):
     def fail(*args, **kwargs):
         raise RuntimeError("database unavailable")
 
     monkeypatch.setattr(OutboxEvent.objects, "create", fail)
     with pytest.raises(RuntimeError):
-        create_organization(actor=owner, name="Rollback")
+        create_organization(actor=platform_operator, owner=owner, name="Rollback")
     assert not Organization.objects.exists()
     assert not Membership.objects.exists()
     assert not AuditEntry.objects.exists()
 
 
-def test_list_only_active_memberships(client, owner, org, outsider):
-    other = create_organization(actor=outsider, name="Other")
+def test_list_only_active_memberships(client, owner, org, outsider, platform_operator):
+    other = create_organization(actor=platform_operator, owner=outsider, name="Other")
     response = client.get(reverse("organizations"))
     assert [row["id"] for row in response.data["results"]] == [str(org.id)]
     assert client.get(reverse("organization", args=[other.id])).status_code == 404
@@ -43,8 +47,8 @@ def test_list_only_active_memberships(client, owner, org, outsider):
     assert client.get(reverse("organization", args=[org.id])).status_code == 404
 
 
-def test_multi_organization_identity(client, owner, org, outsider):
-    other = create_organization(actor=outsider, name="Other")
+def test_multi_organization_identity(client, owner, org, outsider, platform_operator):
+    other = create_organization(actor=platform_operator, owner=outsider, name="Other")
     Membership.objects.create(organization=other, user=owner)
     assert client.get(reverse("organizations")).data["count"] == 2
 
@@ -71,8 +75,8 @@ def test_superuser_has_no_implicit_tenant_access(client, org):
     assert client.get(reverse("memberships", args=[org.id])).status_code == 404
 
 
-def test_cannot_edit_membership_of_other_org(client, org, outsider):
-    other = create_organization(actor=outsider, name="Other")
+def test_cannot_edit_membership_of_other_org(client, org, outsider, platform_operator):
+    other = create_organization(actor=platform_operator, owner=outsider, name="Other")
     target = Membership.objects.get(organization=other, user=outsider)
     response = client.patch(
         reverse("membership", args=[org.id, target.id]),
@@ -130,28 +134,28 @@ def test_inactive_user_cannot_create_org(owner):
     owner.is_active = False
     owner.save()
     with pytest.raises(PermissionDenied):
-        create_organization(actor=owner, name="Blocked")
+        create_organization(actor=owner, owner=owner, name="Blocked")
 
 
-def test_blank_org_name_rejected(client):
-    assert client.post(reverse("organizations"), {"name": "  "}).status_code == 400
+def test_blank_org_name_rejected(owner, platform_operator):
+    with pytest.raises(DomainError):
+        create_organization(actor=platform_operator, owner=owner, name="  ")
 
 
-def test_session_csrf_protection(owner):
+def test_session_csrf_protection(owner, org, outsider):
     client = APIClient(enforce_csrf_checks=True)
     client.login(username="owner", password="test-password-123")
     client.get("/api-auth/login/")
-    assert client.post(reverse("organizations"), {"name": "Blocked"}).status_code == 403
+    url = reverse("invitations", args=[org.id])
+    assert client.post(url, {"user_id": str(outsider.id)}).status_code == 403
     response = client.post(
-        reverse("organizations"),
-        {"name": "Allowed"},
-        HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+        url, {"user_id": str(outsider.id)}, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value
     )
     assert response.status_code == 201
 
 
-def test_audit_is_tenant_scoped(client, org, outsider):
-    other = create_organization(actor=outsider, name="Other")
+def test_audit_is_tenant_scoped(client, org, outsider, platform_operator):
+    other = create_organization(actor=platform_operator, owner=outsider, name="Other")
     response = client.get(reverse("audit", args=[org.id]))
     assert response.status_code == 200
     assert response.data["count"] == 1

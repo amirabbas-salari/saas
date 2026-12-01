@@ -73,3 +73,63 @@ def test_two_owners_cannot_both_remove_themselves(owner, org, member, membership
         )
     assert sorted(results) == ["changed", "last_owner"]
     assert Membership.objects.filter(organization=org, role="owner", is_active=True).count() == 1
+
+
+def test_permission_revocation_and_seat_assignment_share_tenant_lock(
+    owner, org, grant, member, membership
+):
+    if connection.vendor != "postgresql":
+        pytest.skip("row-lock correctness requires PostgreSQL")
+    from rest_framework.exceptions import PermissionDenied
+
+    from apps.integrations.models import OutboxEvent
+    from apps.organizations.services import set_membership_access
+
+    set_membership_access(
+        actor=owner,
+        organization_id=org.id,
+        membership_id=membership.id,
+        role="product_manager",
+        overrides={},
+    )
+    barrier = Barrier(2)
+
+    def run(action):
+        close_old_connections()
+        try:
+            actor = get_user_model().objects.get(pk=owner.id if action == "revoke" else member.id)
+            barrier.wait(timeout=10)
+            if action == "revoke":
+                set_membership_access(
+                    actor=actor,
+                    organization_id=org.id,
+                    membership_id=membership.id,
+                    role="product_manager",
+                    overrides={"seats.manage": False},
+                )
+                return "revoked"
+            try:
+                assign_seat(
+                    actor=actor, organization_id=org.id, grant_id=grant.id, user_id=owner.id
+                )
+                return "assigned"
+            except PermissionDenied:
+                return "denied"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(run, ["assign", "revoke"]))
+    assert outcomes[1] == "revoked"
+    events = OutboxEvent.objects.filter(organization=org)
+    if outcomes[0] == "assigned":
+        assigned = events.get(event_type="seat.assigned")
+        revoked = (
+            events.filter(event_type="membership.access_changed")
+            .order_by("-aggregate_version")
+            .first()
+        )
+        assert assigned.aggregate_version < revoked.aggregate_version
+    else:
+        assert outcomes[0] == "denied"
+        assert not SeatAssignment.objects.filter(grant=grant).exists()

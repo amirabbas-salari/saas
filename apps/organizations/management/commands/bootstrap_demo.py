@@ -5,11 +5,11 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from apps.catalog.models import Feature, Product
 from apps.entitlements.services import provision_grant
-from apps.organizations.models import Membership
-from apps.organizations.services import create_organization
+from apps.organizations.services import accept_invitation, create_organization, invite_existing_user
 
 
 class Command(BaseCommand):
@@ -17,6 +17,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--username", default="demo-owner")
+        parser.add_argument("--operator", required=True)
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -31,10 +32,18 @@ class Command(BaseCommand):
         password = getpass("Demo password (minimum 12 characters): ")
         if len(password) < 12:
             raise CommandError("Password must contain at least 12 characters.")
+        try:
+            operator = User.objects.get(username=options["operator"])
+        except User.DoesNotExist as exc:
+            raise CommandError("Central operator not found.") from exc
         owner = User.objects.create_user(username=username, password=password)
         member = User.objects.create_user(username=f"{username}-member", password=password)
-        org = create_organization(actor=owner, name="Demo Organization")
-        Membership.objects.create(organization=org, user=member)
+        try:
+            org = create_organization(actor=operator, owner=owner, name="Demo Organization")
+        except PermissionDenied as exc:
+            raise CommandError(str(exc)) from exc
+        _, token = invite_existing_user(actor=owner, organization_id=org.id, user_id=member.id)
+        accept_invitation(actor=member, token=token)
         product, _ = Product.objects.get_or_create(code="hiflow", defaults={"name": "HiFlow"})
         feature, _ = Feature.objects.get_or_create(
             product=product,

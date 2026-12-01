@@ -5,11 +5,16 @@
 
 - [معماری، فرض‌ها، محدودیت‌ها و مراحل بعد](docs/architecture.md)
 - [قرارداد API و رویدادها](docs/api.md)
+- [ماژول Accounts: API، امنیت و راهنمای استفاده](docs/accounts.md)
+- [عضویت دعوت‌محور، مجوزهای سازمانی و سکشن‌ها](docs/organization-access.md)
 
 ## پیاده‌سازی‌شده
 
 - Django 5.2 LTS + DRF، User سفارشی UUID، session و CSRF.
-- سازمان، عضویت چندسازمانی و نقش‌های owner/admin/member؛ محافظت از آخرین مالک.
+- Accounts: API ورود/خروج، پروفایل، تغییر رمز، ابطال همه نشست‌ها، تاریخچه امنیتی و محدودیت ورود مشترک در DB.
+- عضویت چندسازمانی دعوت‌محور؛ نقش‌های آماده + مجوزهای جزئی مختص هر عضویت؛ محافظت از آخرین مالک.
+- ساخت سازمان فقط از مسیر مدیریتی مرکزی؛ API ساخت سازمان توسط کاربر عادی بسته است.
+- فهرست سازمان‌ها/مجوزهای حساب و سکشن‌های محصول با وضعیت دسترسی واقعی همان کاربر.
 - دعوت امن و یک‌بارمصرف **کاربران مرکزی موجود**؛ تحویل دستی توکن، بدون ایمیل فعلاً.
 - کاتالوگ محصول/قابلیت، entitlement دستی داخلی، تخصیص/آزادسازی idempotent صندلی.
 - کنترل ظرفیت با قفل PostgreSQL؛ آزادسازی صندلی هنگام غیرفعال‌شدن عضویت.
@@ -25,10 +30,10 @@
 ```bash
 cp .env.example .env
 docker compose up --build
-# در ترمینال دیگر؛ یک‌بار برای داده نمایشی (رمز به‌صورت تعاملی پرسیده می‌شود):
-docker compose exec web python manage.py bootstrap_demo
-# در صورت نیاز به bootstrap حساب از طریق ادمین:
+# در ترمینال دیگر؛ یک اپراتور مرکزی بسازید (مثلاً با username=central-admin):
 docker compose exec web python manage.py createsuperuser
+# برای داده نمایشی؛ رمز حساب‌های demo به‌صورت تعاملی پرسیده می‌شود:
+docker compose exec web python manage.py bootstrap_demo --operator central-admin
 ```
 
 API: `http://localhost:8000/api/v1/organizations/`.
@@ -45,7 +50,8 @@ python -m venv .venv
 pip install -r requirements.txt
 export USE_SQLITE=1
 python manage.py migrate
-python manage.py bootstrap_demo
+python manage.py createsuperuser  # مثال: central-admin
+python manage.py bootstrap_demo --operator central-admin
 python manage.py runserver 0.0.0.0:8000
 ```
 
@@ -100,5 +106,10 @@ gunicorn config.wsgi:application --bind 0.0.0.0:8000
 
 staticfiles باید توسط reverse proxy/storage سرو شود؛ Gunicorn فایل ادمین را سرو نمی‌کند.
 TLS باید جلوی سرویس باشد؛ تنظیم proxy header فقط پس از مشخص‌شدن proxy قابل اعتماد.
-ایمیج با کاربر non-root اجرا می‌شود. OIDC، rate limit ورود، broker، مانیتورینگ، backup/restore،
-سیاست داده و بازبینی امنیتی پیش‌نیاز انتشار عمومی‌اند؛ این مخزن فعلاً آن‌ها را کامل نمی‌کند.
+ایمیج با کاربر non-root اجرا می‌شود. محدودیت ورود محلی در DB اضافه شده است؛ rate limit لبه و
+تنظیم امن IP پشت proxy همچنان لازم‌اند. OIDC، broker، مانیتورینگ، backup/restore، سیاست داده
+و بازبینی امنیتی پیش‌نیاز انتشار عمومی‌اند؛ این مخزن فعلاً آن‌ها را کامل نمی‌کند.
+
+برای تغییرات accounts، `migrate` را اجرا کنید؛ کاربران نسخه قبلی باید دوباره وارد شوند.
+پس از accounts، سیاست تأییدشده عضویت دعوت‌محور و مجوزهای پلتفرم نیز متصل شده است.
+جزئیات در [راهنمای accounts](docs/accounts.md) و [مجوزهای سازمانی](docs/organization-access.md) آمده است.

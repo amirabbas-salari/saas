@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from apps.integrations.services import record_change
 from apps.organizations.models import Membership, Organization
+from apps.organizations.policy import PlatformPermission
 from apps.organizations.selectors import membership_for
 from config.exceptions import DomainError
 
@@ -51,7 +52,7 @@ def provision_grant(*, organization_id, feature, reference, seat_limit, starts_a
 @transaction.atomic
 def assign_seat(*, actor, organization_id, grant_id, user_id):
     org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
-    membership_for(user=actor, organization_id=org.id, manage=True)
+    membership_for(user=actor, organization_id=org.id, permission=PlatformPermission.SEATS_MANAGE)
     grant = get_object_or_404(FeatureGrant, pk=grant_id, organization=org)
     if not active_grants(FeatureGrant.objects.filter(pk=grant.pk)).exists():
         raise DomainError("inactive_entitlement", "Entitlement is inactive.")
@@ -77,7 +78,7 @@ def assign_seat(*, actor, organization_id, grant_id, user_id):
 @transaction.atomic
 def release_seat(*, actor, organization_id, grant_id, user_id):
     org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
-    membership_for(user=actor, organization_id=org.id, manage=True)
+    membership_for(user=actor, organization_id=org.id, permission=PlatformPermission.SEATS_MANAGE)
     grant = get_object_or_404(FeatureGrant, pk=grant_id, organization=org)
     assignment = SeatAssignment.objects.filter(grant=grant, user_id=user_id).first()
     if assignment:
