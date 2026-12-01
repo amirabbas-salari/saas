@@ -6,7 +6,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
@@ -32,6 +32,16 @@ class AccountView(APIView):
     pass
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Accounts"],
+        summary="Obtain a CSRF token",
+        description=(
+            "Public bootstrap; sets the CSRF cookie and returns a masked token. No "
+            "session required."
+        ),
+    ),
+)
 class CSRFView(AccountView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -46,7 +56,28 @@ class CSRFView(AccountView):
 @method_decorator(transaction.non_atomic_requests, name="dispatch")
 @method_decorator(csrf_protect, name="dispatch")
 @method_decorator(sensitive_post_parameters("password"), name="dispatch")
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Accounts"],
+        summary="Sign in with username and password",
+        description=(
+            "Public but CSRF-protected. Invalid/missing/inactive accounts return "
+            "the same 400. Sets an HttpOnly session cookie and rotates CSRF; use "
+            "the returned csrf_token or latest cookie. Login is rate-limited."
+        ),
+    ),
+)
 class LoginView(AccountView):
+    schema_errors = {
+        "post": {
+            400: (
+                "Invalid credentials or invalid input. Missing/inactive accounts are "
+                "indistinguishable from wrong passwords."
+            ),
+            429: "Too many sign-in attempts. Retry after the indicated delay.",
+        }
+    }
+
     authentication_classes = []
     permission_classes = [AllowAny]
 
@@ -63,6 +94,15 @@ class LoginView(AccountView):
 
 
 @method_decorator(csrf_protect, name="dispatch")
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Accounts"],
+        summary="Sign out the current session",
+        description=(
+            "Anonymous-safe and idempotent; always requires CSRF. Returns 204 with no body."
+        ),
+    ),
+)
 class LogoutView(AccountView):
     permission_classes = [AllowAny]
 
@@ -75,6 +115,25 @@ class LogoutView(AccountView):
         return Response(status=204)
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Accounts"],
+        summary="Read the current profile",
+        description=(
+            "Authenticated identity only; does not require organization membership."
+            " /api/v1/me/ is a backward-compatible alias."
+        ),
+    ),
+    patch=extend_schema(
+        tags=["Accounts"],
+        summary="Update profile names",
+        description=(
+            "Only first_name and last_name are accepted; send at least one field. "
+            "Unknown fields are rejected. /api/v1/me/ is a backward-compatible "
+            "alias."
+        ),
+    ),
+)
 class MeView(AccountView):
     @extend_schema(responses=UserSerializer)
     def get(self, request):
@@ -91,6 +150,17 @@ class MeView(AccountView):
 @method_decorator(
     sensitive_post_parameters("current_password", "new_password", "new_password_confirm"),
     name="dispatch",
+)
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Accounts"],
+        summary="Change your password",
+        description=(
+            "Requires current password, new password and confirmation. Applies "
+            "Django password validators. Preserves this session but invalidates "
+            "other sessions. Returns 204."
+        ),
+    ),
 )
 class PasswordChangeView(AccountView):
     @extend_schema(request=PasswordChangeSerializer, responses={204: None})
@@ -111,6 +181,16 @@ class PasswordChangeView(AccountView):
         return Response(status=204)
 
 
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Accounts"],
+        summary="Revoke all your sessions",
+        description=(
+            "Invalidates ALL sessions, including this caller and Swagger. No "
+            "request body; returns 204. Sign in again to continue."
+        ),
+    ),
+)
 class RevokeSessionsView(AccountView):
     @extend_schema(request=None, responses={204: None})
     @sensitive_variables()
@@ -121,6 +201,15 @@ class RevokeSessionsView(AccountView):
 
 
 @method_decorator(never_cache, name="dispatch")
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Accounts"],
+        summary="List your security events",
+        description=(
+            "Own events only; paginated, 50 per page. No organization membership required."
+        ),
+    ),
+)
 class SecurityEventListView(ListAPIView):
     serializer_class = SecurityEventSerializer
 
@@ -129,8 +218,18 @@ class SecurityEventListView(ListAPIView):
 
 
 @method_decorator(never_cache, name="dispatch")
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Accounts"],
+        summary="List your organization contexts",
+        description=(
+            "Own active memberships with roles and effective platform permissions; "
+            "paginated, 50 per page. Empty means an invitation is required."
+        ),
+    ),
+)
 class AccountOrganizationsView(ListAPIView):
-    """Onboarding-safe discovery: an empty list means an invitation is required."""
+    "Onboarding-safe discovery: an empty list means an invitation is required."
 
     serializer_class = OrganizationContextSerializer
 

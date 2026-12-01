@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers, status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.response import Response
@@ -19,6 +19,16 @@ class OrganizationSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Organizations"],
+        summary="List your organizations",
+        description=(
+            "Only active memberships; paginated, 50 per page. Organization creation"
+            " is administrative-only; POST is not supported."
+        ),
+    ),
+)
 class OrganizationListView(ListAPIView):
     serializer_class = OrganizationSerializer
 
@@ -26,6 +36,16 @@ class OrganizationListView(ListAPIView):
         return organizations_for(self.request.user)
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Organizations"],
+        summary="Read an organization",
+        description=(
+            "Requires active membership in this organization; out-of-scope and "
+            "unknown IDs return 404."
+        ),
+    ),
+)
 class OrganizationDetailView(RetrieveAPIView):
     serializer_class = OrganizationSerializer
 
@@ -40,6 +60,16 @@ class MembershipSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Memberships"],
+        summary="List organization memberships",
+        description=(
+            "Requires members.view in this organization. Includes inactive "
+            "memberships; paginated, 50 per page."
+        ),
+    ),
+)
 class MembershipListView(ListAPIView):
     serializer_class = MembershipSerializer
 
@@ -58,7 +88,28 @@ class MembershipUpdateSerializer(StrictSerializer):
     is_active = serializers.BooleanField()
 
 
+@extend_schema_view(
+    patch=extend_schema(
+        tags=["Memberships"],
+        summary="Change a membership role and active state",
+        description=(
+            "Requires members.manage; role changes additionally require "
+            "access.manage. BOTH role and is_active are required. Delegation, self-"
+            "change and last-owner guards apply. Reactivation requires a fresh "
+            "invitation, not PATCH."
+        ),
+    ),
+)
 class MembershipDetailView(APIView):
+    schema_errors = {
+        "patch": {
+            409: (
+                "last_owner or invitation_required: the organization must retain an "
+                "owner; inactive members must accept a new invitation."
+            )
+        }
+    }
+
     @extend_schema(request=MembershipUpdateSerializer, responses=MembershipSerializer)
     def patch(self, request, organization_id, membership_id):
         # Both fields are required to make role/state changes explicit.
@@ -83,7 +134,20 @@ class InvitationCreatedSerializer(serializers.Serializer):
     expires_at = serializers.DateTimeField(read_only=True)
 
 
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Memberships"],
+        summary="Invite an existing central user",
+        description=(
+            "Requires members.invite. User must exist and be active. Returns a one-"
+            "time secret token with seven-day expiry; replaces pending invitations."
+            " No email is sent; no seats are allocated. Do not log the token."
+        ),
+    ),
+)
 class InvitationCreateView(APIView):
+    schema_errors = {"post": {409: "already_member: user is already an active member."}}
+
     @extend_schema(
         request=InvitationRequestSerializer, responses={201: InvitationCreatedSerializer}
     )
@@ -109,7 +173,28 @@ class InvitationAcceptSerializer(StrictSerializer):
     token = serializers.CharField(min_length=32, max_length=128, trim_whitespace=False)
 
 
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Memberships"],
+        summary="Accept your invitation",
+        description=(
+            "Authenticated target user only; no existing membership required. Send "
+            "the secret in the JSON body, never a query string. Invalid, expired, "
+            "used, revoked or another user's tokens return 404. Accepting restores "
+            "the member role and clears previous overrides. No seats are allocated."
+        ),
+    ),
+)
 class InvitationAcceptView(APIView):
+    schema_errors = {
+        "post": {
+            404: (
+                "Invitation unknown, outside your identity, expired, revoked or already accepted."
+            ),
+            409: "already_member: user is already active in the organization.",
+        }
+    }
+
     @extend_schema(request=InvitationAcceptSerializer, responses=MembershipSerializer)
     def post(self, request):
         from .services import accept_invitation
@@ -141,7 +226,36 @@ def access_snapshot(membership):
     }
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Memberships"],
+        summary="Read membership access",
+        description=(
+            "Requires access.manage in this organization. Returns role, explicit "
+            "overrides and effective platform permissions."
+        ),
+    ),
+    put=extend_schema(
+        tags=["Memberships"],
+        summary="Replace membership access",
+        description=(
+            "Requires access.manage and delegation authority. Replaces the COMPLETE"
+            " role/overrides snapshot, not a merge. Unknown permission codes and "
+            "owner overrides are rejected. Self-change, escalation and last-owner "
+            "guards apply. Product seats remain independent."
+        ),
+    ),
+)
 class MembershipAccessView(APIView):
+    schema_errors = {
+        "put": {
+            409: (
+                "inactive_member or last_owner: access requires an active member and "
+                "must preserve an owner."
+            )
+        }
+    }
+
     @extend_schema(responses=MembershipAccessResponseSerializer)
     def get(self, request, organization_id, membership_id):
         from django.shortcuts import get_object_or_404
@@ -183,6 +297,17 @@ class AccessOptionsSerializer(serializers.Serializer):
     )
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Memberships"],
+        summary="List permission codes and role presets",
+        description=(
+            "Requires access.manage in this organization. Use these permission keys"
+            " in overrides; true grants and false denies the preset. Owners retain "
+            "all platform permissions."
+        ),
+    ),
+)
 class AccessOptionsView(APIView):
     @extend_schema(responses=AccessOptionsSerializer)
     def get(self, request, organization_id):

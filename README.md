@@ -20,7 +20,8 @@
 - کنترل ظرفیت با قفل PostgreSQL؛ آزادسازی صندلی هنگام غیرفعال‌شدن عضویت.
 - گیت تجاری دسترسی (جدا از permission منابع HiFlow).
 - Audit و Outbox اتمیک، helper تحویل با retry و Inbox برای dedupe اثرات DB.
-- migration، تست API/دامنه/CSRF/هم‌زمانی، OpenAPI و CI با PostgreSQL.
+- Swagger UI برای تمام APIهای موجود، شامل health؛ قرارداد OpenAPI و تست خودکار پوشش مسیرها.
+- migration، تست API/دامنه/CSRF/هم‌زمانی و CI با PostgreSQL.
 
 **هنوز انجام نشده:** OIDC/SSO، پرداخت و subscription واقعی، ledger اعتبار، اتصال HiFlow،
 ایمیل دعوت و ثبت‌نام عمومی، اعلان‌ها، broker/worker واقعی، reconciliation و مهاجرت legacy.
@@ -38,6 +39,8 @@ docker compose exec web python manage.py createsuperuser
 docker compose exec web python manage.py bootstrap_demo --operator central-admin
 ```
 
+Swagger: `http://localhost:8000/api/v1/docs/` (پس از ورود).
+Schema: `http://localhost:8000/api/v1/schema/` (نیازمند نشست).
 API: `http://localhost:8000/api/v1/organizations/`.
 ورود با حساب demo: `http://localhost:8000/api-auth/login/`.
 کاربر demo دسترسی ادمین ندارد. برای POST/PUT/PATCH/DELETE از session + CSRF استفاده کنید؛
@@ -57,6 +60,21 @@ python manage.py createsuperuser  # مثال: central-admin
 python manage.py bootstrap_demo --operator central-admin
 python manage.py runserver 0.0.0.0:8000
 ```
+
+### استفاده از Swagger
+
+آدرس `/api/v1/docs/` را روی همان دامنه و پورت برنامه باز کنید؛ اگر وارد نشده باشید،
+به فرم `/api-auth/login/` می‌روید و پس از ورود به Swagger برمی‌گردید.
+برای ساخت حساب محلی از `createsuperuser` بالا استفاده کنید؛ برای دیدن داده سازمانی،
+`bootstrap_demo` را اجرا و با کاربر demo وارد شوید. superuser به‌تنهایی مجوز سازمان ندارد.
+
+در Swagger، **Try it out → Execute** از نشست مرورگر استفاده می‌کند و CSRF را برای
+درخواست‌های تغییردهنده خودکار از کوکی جاری می‌خواند، حتی بعد از چرخش توکن هنگام login.
+نیازی به چسباندن session cookie یا Bearer token در **Authorize** نیست. logout و revoke-all
+نشست مستندات را هم می‌بندند؛ دوباره وارد شوید و صفحه را تازه کنید.
+فایل‌های Swagger از خود برنامه و بدون CDN هستند؛ تنظیمات production به سرویس static
+نیاز دارد (جزئیات در [راهنمای API](docs/api.md#swagger-ui)).
+هر API جدید باید schema کامل داشته باشد؛ تست پوشش مسیرها و اعتبارسنجی CI این قرارداد را کنترل می‌کنند.
 
 ### انتخاب خودکار دیتابیس و خواندن .env
 

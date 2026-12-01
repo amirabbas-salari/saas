@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import include, path
+from django.views.decorators.cache import never_cache
 from drf_spectacular.views import SpectacularAPIView
 
 from apps.accounts.api import MeView
@@ -22,6 +23,7 @@ from apps.organizations.api import (
     OrganizationListView,
 )
 
+from .docs import SwaggerUIView
 from .health import live, ready
 
 org = "api/v1/organizations/<uuid:organization_id>/"
@@ -30,7 +32,8 @@ urlpatterns = [
     path("health/ready/", ready, name="health-ready"),
     path("admin/", admin.site.urls),
     path("api-auth/", include("rest_framework.urls")),
-    path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("api/v1/schema/", never_cache(SpectacularAPIView.as_view()), name="schema"),
+    path("api/v1/docs/", SwaggerUIView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/accounts/", include("apps.accounts.urls")),
     path("api/v1/me/", MeView.as_view(), name="me"),  # Backward-compatible alias.
     path("api/v1/products/", ProductListView.as_view(), name="products"),

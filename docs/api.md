@@ -1,6 +1,7 @@
-# API v1 — foundation
+# API v1 — current platform
 
-Machine-readable OpenAPI: `GET /api/v1/schema/` (authenticated).
+Interactive Swagger UI: `GET /api/v1/docs/` (authenticated; redirects to login).
+Machine-readable OpenAPI: `GET /api/v1/schema/` (authenticated; anonymous callers receive 403).
 Schema is also generated/validated in CI; it is not a claim of a completed product API.
 Business endpoints require an authenticated Django session. Health checks and the accounts
 CSRF/login/logout endpoints allow anonymous callers; unsafe methods still enforce CSRF.
@@ -9,6 +10,68 @@ invitation-only enrollment are detailed in [organization-access.md](organization
 An identity without active membership can manage its account/accept invitations but cannot use business data.
 Unsafe methods require a CSRF token; use a same-origin frontend/BFF, not browser localhost URLs.
 No permissive CORS or cross-product cookie sharing is configured.
+
+## Swagger UI
+
+1. Run migrations and create a user with `python manage.py createsuperuser` if needed.
+2. Open `/api/v1/docs/` on the application's own host. Anonymous browsers are redirected to
+   `/api-auth/login/?next=/api/v1/docs/`; logging in returns to the UI. A central superuser
+   has no automatic organization bypass. Use the demo bootstrap described in README for tenant data.
+3. Select an operation, choose **Try it out**, fill path IDs/body, then **Execute**.
+   The browser sends its HttpOnly Django session cookie automatically. Do not paste session
+   cookies in Authorize, and do not use Bearer/JWT tokens: they are not supported here.
+4. The page issues a CSRF cookie and the request interceptor reads the **current** cookie for
+   every same-origin mutation. A login executed inside Swagger rotates this cookie; the next
+   mutation automatically uses the replacement, not the token captured at page render.
+   A manually supplied CSRF header in Authorize is replaced to avoid stale/duplicate headers.
+   Safe requests do not send the CSRF header; cross-origin requests omit credentials and CSRF.
+5. Logout/revoke-all also ends the session used to fetch the schema. To continue after logout
+   or session expiry, sign in again and reload the UI. Password change preserves the caller's
+   session; account endpoints do not require an existing organization membership.
+
+Both schema and UI remain authenticated and non-cacheable. Public health and CSRF/login/logout
+operations are included in the schema even though opening the UI itself requires a session.
+All **25 API paths / 29 method operations**, including `/api/v1/me/` aliases and both health
+checks, are documented. HTML `/admin/` and `/api-auth/` pages, automatic HEAD/OPTIONS, and the
+schema/UI delivery routes are not business operations in OpenAPI.
+
+Swagger assets are pinned with `drf-spectacular-sidecar` and served from local static files,
+not a third-party CDN; the online schema validator is disabled. The implementation uses Django's
+default readable CSRF cookie (not the HttpOnly session cookie). If the CSRF storage policy changes
+to HttpOnly/session-backed tokens, update the interceptor and its tests to use the public CSRF
+bootstrap endpoint's masked response instead of reading the cookie.
+
+### Static assets in production
+
+Development `runserver` serves the sidecar's assets through `django.contrib.staticfiles`.
+Production Gunicorn does **not** serve static files. Run `python manage.py collectstatic --noinput`
+with the production environment and publish `STATIC_ROOT` (`staticfiles/`) at `STATIC_URL`
+(`/static/`) using your reverse proxy/static server on the same origin. This is a deployment
+step, not something the current Dockerfile or Gunicorn performs automatically. No public CDN
+or cross-origin schema host is needed.
+
+### Contract for future APIs
+
+Every new API route/method must have an explicit summary, description, tag, request serializer
+(where applicable), success response/status, permission rules and relevant error responses.
+Use `extend_schema` / `extend_schema_view` next to the view and `schema_errors` for domain errors
+keyed by HTTP method/status. `config.openapi.PlatformAutoSchema` supplies shared session/CSRF
+requirements and standard 400/403/404 response documentation; it does not change authorization.
+Keep all API views under the existing `api/` or `health/` namespaces, or extend the coverage
+collector if introducing a new API prefix.
+
+`tests/test_openapi.py` resolves the URL tree independently of schema inclusion and compares
+all API path/method pairs, including aliases. Thus silently excluding a new view from OpenAPI
+fails the test. Update the explicit operation-count snapshot when intentionally adding routes.
+It also validates tags, unique operation IDs, UUIDs, required PATCH fields, pagination, security,
+no-body operations, local Swagger assets, session access and CSRF rotation. With Node.js installed,
+it executes the actual rendered JavaScript interceptor against cookie rotation and external URLs;
+CI installs Node.js explicitly. Run:
+
+```bash
+python manage.py spectacular --file /tmp/openapi.yaml --validate --fail-on-warn
+pytest tests/test_openapi.py -q
+```
 
 ## Routes
 

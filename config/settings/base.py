@@ -16,6 +16,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "drf_spectacular",
+    "drf_spectacular_sidecar",
     "apps.accounts",
     "apps.organizations",
     "apps.catalog",
@@ -37,7 +38,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -77,7 +78,7 @@ X_FRAME_OPTIONS = "DENY"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "config.openapi.PlatformAutoSchema",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -86,6 +87,65 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "SaaS Platform API",
     "VERSION": "0.1.0",
+    "DESCRIPTION": (
+        "Multi-organization SaaS backend. Sign in at /api-auth/login/ before "
+        "opening /api/v1/docs/. "
+        "Requests use the browser session, not JWT/Bearer tokens. Mutations "
+        "require CSRF, including "
+        "anonymous login. Swagger reads the current CSRF cookie on each "
+        "request. Organization IDs "
+        "never grant authority: membership, platform permissions and product "
+        "entitlements are "
+        "checked separately. HTML admin/login pages are not JSON APIs."
+    ),
+    "COMPONENT_SPLIT_REQUEST": True,
+    # Current custom PATCH handlers require their declared fields (no DRF partial=True).
+    "COMPONENT_SPLIT_PATCH": False,
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "SWAGGER_UI_SETTINGS": {
+        "deepLinking": True,
+        "displayRequestDuration": True,
+        "filter": True,
+        "persistAuthorization": False,
+        "validatorUrl": None,
+        "withCredentials": True,
+    },
+    "APPEND_COMPONENTS": {
+        "securitySchemes": {
+            "csrfAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-CSRFToken",
+                "description": (
+                    "CSRF token, not an identity credential. Obtain from /api/v1/accounts/csrf/. "
+                    "Browser Swagger injects the latest cookie automatically, including "
+                    "after login rotation."
+                ),
+            }
+        }
+    },
+    "TAGS": [
+        {"name": "Health", "description": "Public liveness and database readiness."},
+        {
+            "name": "Accounts",
+            "description": "Session authentication, profile and account security.",
+        },
+        {
+            "name": "Organizations",
+            "description": "Own organization discovery; creation is administrative-only.",
+        },
+        {
+            "name": "Memberships",
+            "description": "Organization members, invitations and granular platform access.",
+        },
+        {"name": "Catalog", "description": "Product metadata; not a grant to use a product."},
+        {
+            "name": "Entitlements",
+            "description": "Organization licenses, user seats and product sections.",
+        },
+        {"name": "Audit", "description": "Tenant-scoped change history."},
+    ],
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
 }
