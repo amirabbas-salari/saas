@@ -2,7 +2,154 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## Swagger و پوشش تمام APIها — آخرین اجرا
+## Notifications داخل برنامه — آخرین اجرا
+
+- تصمیم‌های کاربر: فقط in-app، فراخوان داخلی صریح، ترجیحات مستقل کاربر/سازمان.
+- SQLite: **۷۰۰ تست موفق، ۳۷ skip**؛ PostgreSQL واقعی موقت: **۷۳۳ تست موفق، ۴ skip**.
+- ۷۹ مورد تست جدید: ۷۳ تست contract/service/API/DB، پنج رقابت PostgreSQL و یک guard Swagger.
+- صندوق خصوصی بدون bypass مالک/staff، عضویت غیرفعال، scope سازمان/گیرنده، suppression پایدار
+  در replay، دسته الزامی، ترجیح پیش‌فرض بدون write و جداسازی تنظیمات کاربر/سازمان بررسی شدند.
+- ورودی متن/سقف/کنترل‌کاراکتر، idempotency/conflict، شمارش و فیلتر unread، پارامتر ناشناخته/
+  تکراری، pagination با timestamp یکسان، no-store، عدم افشای recipient/key و نبود write محتوا تست شد.
+- CSRF session واقعی برای read/PUT، Boolean دقیق JSON و رد فیلدهای اضافی، read بدون تغییر در GET،
+  حفظ نخستین timestamp، عقب‌رفتن ساعت و no duplicate audit/outbox بررسی شدند.
+- شکست Outbox در create/suppressed/read/preference و rollback تراکنش والد داده نیمه‌کاره نمی‌گذارد.
+  تعداد query صندوق با افزایش تعداد نتایج ثابت ماند؛ load-test production انجام نشده است.
+- پنج رقابت PostgreSQL: duplicate emit، دو محتوای متفاوت برای یک key، read هم‌زمان، ایجاد ترجیح
+  هم‌زمان و رقابت preference/emit با یکی از دو نتیجه سریالی صحیح؛ همه موفق‌اند.
+- افزایش SQL نسخهٔ tenant و refresh آن، مشکل آبجکت stale در سرویس nested را رفع می‌کند؛ تست
+  بازگشتی آن و تمام تست‌های مالی/اعتبار/رویداد قبلی روی PostgreSQL موفق‌اند. قفل org همچنان لازم است.
+- **۴۴ مسیر / ۵۰ عملیات HTTP** در Swagger؛ ۵ مسیر/۶ عملیات جدید. lint/format، system check،
+  نبود migration جاافتاده و OpenAPI validate/fail-on-warn موفق‌اند. content به Audit/Outbox نمی‌رود.
+- migrationهای Notifications در DB آزمون هر دو backend اجرا شدند؛ smoke SQLite ایزوله برای
+  reverse/forward migration index 0002 محتوای موجود، read_at و ترجیح را حفظ کرد.
+- DB توسعه migrate نشده است. in-app worker خارجی/secret نمی‌خواهد؛ ایمیل/SMS/push، اتصال
+  خودکار به رویدادها، WebSocket، retention و حذف خودکار خارج از دامنه‌اند و ادعای ارسال ندارند.
+- سه تست RabbitMQ واقعی همچنان محلی اجرا نشده‌اند؛ skip چهارم PostgreSQL guard SQLite است.
+  نتیجهٔ CI، Docker، مرورگر واقعی، آزمون بار یا آماده‌بودن production ادعا نمی‌شود.
+
+## Usage/Credits محصولی — گزارش اجرای قبلی
+
+- تصمیم‌های کاربر: کیف مستقل سازمان/محصول، تخصیص دستی، موجودی بدون انقضا، رزرو/مصرف/آزادسازی
+  و مصرف‌کنندهٔ داخلی مورداعتماد؛ نه سرویس مستقل با credential حدسی یا اتصال خودکار Billing.
+- SQLite: **۶۲۶ تست موفق، ۳۲ skip**؛ PostgreSQL واقعی موقت: **۶۵۴ تست موفق، ۴ skip**.
+- ۷۹ مورد تست جدید: ۷۰ تست دامنه/API/DB/CLI، هشت تست رقابت PostgreSQL و یک guard قرارداد Swagger.
+- واحد صحیح int64، رد bool/float/string/overflow، سقف sequence، replay تخصیص/رزرو/مصرف/release،
+  مهلت یک ثانیه تا هفت روز، expiry دقیق و عدم وابستگی available به cleanup آزموده شد.
+- مصرف کمتر و آزادسازی باقی‌مانده، عدم refund از release، جداسازی محصول/tenant، owner/staff/
+  عضویت غیرفعال، نبود write API، عدم افشای reference/actor/key، pagination ترتیبی و no-store بررسی شد.
+- شکست Outbox در هر پنج عملیات، balance/sequence/ledger/reservation/Audit را rollback می‌کند.
+  ابزار verify ناسازگاری موجودی، prefix تاریخچه و terminal رزرو را تشخیص می‌دهد و اصلاح نمی‌کند.
+- هشت تست PostgreSQL واقعی: reserve رقابتی بدون overdraft، رزرو تکراری، consume تکراری،
+  مصرف/آزادسازی رقابتی، دو تخصیص مستقل، یک reference بین tenantها با barrier اجباری پیش از insert،
+  دو cleanup هم‌زمان و تخصیص تکراری هم‌زمان؛ همه موفق‌اند.
+- migrationهای Usage در DB آزمون هر دو backend اجرا شدند. smoke جداگانهٔ SQLite ایزوله:
+  index migration 0002 reverse/forward با دادهٔ موجود، wallet/ledger/account را حفظ کرد.
+- **۳۹ مسیر / ۴۴ عملیات HTTP** در Swagger؛ ۳ مسیر/۳ GET جدید. lint/format، system check،
+  نبود migration جاافتاده و OpenAPI validate/fail-on-warn موفق‌اند. گزارش‌ها owner-only هستند.
+- سه تست RabbitMQ واقعی همچنان محلی اجرا نشده‌اند؛ skip چهارم PostgreSQL guard مخصوص SQLite است.
+  نتیجهٔ CI، بار production، سرویس خارجی، clock skew/NTP و امنیت زیرساخت ادعا نمی‌شود.
+- DB این محیط برای توسعه migrate نشده؛ فقط DBهای ایزوله تست. scheduler cleanup نصب نشده؛
+  فرمان آماده است و زمان‌بندی بر عهده استقرار است. auto-repair، retention و حذف تاریخچه نداریم.
+
+## Billing دستی ریالی — گزارش اجرای قبلی
+
+- تصمیم‌های کاربر: پرداخت دستی، ایران/ریال، پلن محصول چندقابلیتی و تمدید ماهانه دستی.
+- SQLite: **۵۵۵ تست موفق، ۲۴ skip**؛ PostgreSQL واقعی موقت: **۵۷۵ تست موفق، ۴ skip**.
+- ۷۷ مورد تست جدید شامل ورودی مبلغ/ظرفیت/قابلیت ناسالم، نسخه immutable، مجوز مالی مرکزی
+  مستقل از owner، حفاظت tenant، CSRF واقعی، snapshot مبلغ، no payment-success input و Swagger.
+- خرید اولیه بدون صندلی، فعال‌سازی چندقابلیتی اتمیک، replay بدون ماه اضافه، یکتایی reference
+  سراسری، لغو pending، عدم لغو paid، عدم تأیید cancelled، ماه کوتاه/کبیسه و تمدید زود/دیر آزموده شد.
+- adopt نشدن grant دستی، revive نشدن grant باطل، رد تغییر پلن و rollback تاریخچه انتشار، لغو،
+  تأیید چندقابلیتی و تمدید، بدون باقی‌ماندن پرداخت/دوره/grant نیمه‌کاره آزموده شد.
+- پنج تست PostgreSQL برای رقابت duplicate-confirm، دو پرداخت/دو ماه بدون lost update،
+  یک settlement reference بین دو سازمان (barrier اجباری پیش از insert)، cancel/confirm و کلید سفارش.
+- قید سازگاری وضعیت سفارش در DB آزموده شد؛ migrationهای Billing در ساخت DB آزمون PostgreSQL
+  و SQLite اجرا شدند؛ دادهٔ اپ‌های قبلی backfill/تبدیل نشده و grant دستی adopt نمی‌شود.
+- **۳۶ مسیر / ۴۱ عملیات HTTP** در Swagger؛ ۵ مسیر/۶ عملیات جدید. lint/format، system check،
+  نبود migration جاافتاده و OpenAPI validate/fail-on-warn موفق‌اند.
+- ماه اجرایی: Gregorian calendar month در UTC با clamp پایان ماه؛ نه ماه شمسی/۳۰ روز ثابت.
+  قیمت IRR مبلغ نهایی مصوب اپراتور است، نه محاسبهٔ خودکار مالیات یا صورتحساب قانونی.
+- پرداخت واقعی بانک/درگاه، refund، محاسبه مالیات، بار production، Docker/مرورگر واقعی اجرا نشده‌اند.
+  سه تست RabbitMQ واقعی همچنان skip هستند و نتیجه CI ادعا نمی‌شود؛ skip چهارم PG guard SQLite است.
+- قبل از فروش واقعی تأیید واحد مالی درباره مبلغ نهایی، مالیات، ماه قراردادی، retention و اصلاح
+  خطای تسویه ضروری است؛ این تحویل سیستم حسابداری یا تضمین آمادگی production نیست.
+
+## Integrations / RabbitMQ — گزارش اجرای قبلی
+
+- انتخاب transport توسط کاربر: **RabbitMQ**؛ adapter و workerها، publisher confirms، retry محدود،
+  قرنطینهٔ confirm-before-ACK، replay مجوزدار و تاریخچهٔ مرکزی پیاده شده‌اند.
+- SQLite: **۴۸۳ تست موفق، ۱۹ skip**؛ PostgreSQL واقعی موقت: **۴۹۸ تست موفق، ۴ skip**.
+- ۵۷ مورد تست جدید: ۵۴ تست contract/transport/permission/DB و ۳ تست سرویس RabbitMQ واقعی.
+  سه تست broker واقعی **محلی اجرا نشده‌اند**؛ باقی skipهای PostgreSQL فقط guard مخصوص SQLite است.
+- contract v1 سخت‌گیرانه، UTF-8/JSON تکراری/شناسه/نوع/زمان ناسالم، TLS/config و redaction URL،
+  persistent/mandatory/confirm در adapter با mock، retry/قرنطینه/عدم ACK هنگام شکست quarantine،
+  replay HEAD اشتباه/poison و cleanup شکست انتشار بررسی شدند.
+- PostgreSQL: اتمام بودجه تلاش و replay بدون تغییر هویت، dedupe/digest/version gap/conflict،
+  rollback handler و checkpoint، رد handler async و رقابت دو consumer تکراری با یک اثر DB موفق‌اند.
+- outbox_status فقط aggregate JSON می‌دهد؛ تغییر وضعیت و replay تاریخچه دارند. worker بدون
+  handler واقعی یا با SQLite شروع نمی‌شود. تست‌های عمومی HTTP و Swagger همچنان موفق‌اند.
+- lint/format، system check، نبود migration جاافتاده و OpenAPI validate/fail-on-warn موفق‌اند؛
+  مسیر HTTP جدید اضافه نشده و **۳۱ مسیر / ۳۵ عملیات** قبلی پوشش دارند.
+- CI به RabbitMQ 4.4.1 و TEST_RABBITMQ=1 مجهز شده: publish/consume/duplicate، poison→DLQ و
+  gap→رسیدن نسخه مفقود→replay. این گزارش نتیجه موفق CI را ادعا نمی‌کند.
+- Docker/Erlang محلی موجود نبود. دریافت باینری RabbitMQ/Erlang از GitHub release به میزبان فایل
+  خارج از allowlist هدایت و مسدود شد؛ تلاش ادامه داده نشد. در نتیجه تست broker واقعی، Compose،
+  TLS، خرابی node و آزمون بار محلی تأیید نشده‌اند و قبل از پذیرش استقرار باید اجرا شوند.
+- pgserver فقط ابزار موقت تست PostgreSQL است و وابستگی runtime نیست. HiFlow واقعی، snapshot،
+  reconciliation، handler تجاری، HA و metrics/alert دائمی همچنان خارج از این تحویل‌اند.
+
+## Audit — گزارش اجرای قبلی
+
+- SQLite: **۴۳۳ تست موفق، ۱۲ skip**؛ PostgreSQL واقعی موقت: **۴۴۴ تست موفق، ۱ skip**.
+- ۸۵ مورد تست جدید (شامل قرارداد Swagger) برای قرارداد فهرست/جزئیات، ترکیب فیلترها، مرز زمان و timezone،
+  ورودی ناشناخته/تکراری/ناسالم، صفحه‌بندی با timestamp برابر و query count ثابت اضافه شد.
+- کنترل tenant قبل از validation، نبود bypass برای staff مرکزی، نقش‌ها و لغو override بدون cache،
+  جداسازی entry/actor/target، no-store و نبود write API بررسی شد.
+- allowlist تایپ‌شده قبل از write در Audit و Outbox، projection امن داده قدیمی بدون بازنویسی DB،
+  نبود توکن/digest دعوت واقعی، snapshot مستقل metadata و rollback هنگام شکست audit آزموده شد.
+- وجود چهار index ترکیبی در DB و ثبت‌نبودن مدل در admin تست شد؛ migration forward/reverse
+  با داده موجود روی SQLite ایزوله نیز جدا اجرا شد و داده را حفظ کرد.
+- **۳۱ مسیر / ۳۵ عملیات API** در Swagger؛ تمام فیلترهای جدید مستندند. lint/format، system check،
+  نبود migration جاافتاده و OpenAPI validate/fail-on-warn موفق‌اند.
+- retention خودکار/purge، آزمون بار production، Docker و broker/مرورگر واقعی در این مرحله اجرا نشده‌اند.
+- PostgreSQL با ابزار موقت pgserver خارج از dependencies برنامه اجرا شد؛ نتایج محلی‌اند، نه نتیجه CI.
+
+## Entitlements — گزارش اجرای قبلی
+
+- SQLite: **۳۴۸ تست موفق، ۱۲ skip**؛ PostgreSQL واقعی موقت: **۳۵۹ تست موفق، ۱ skip**.
+- ۶۸ مورد تست جدید شامل ورودی‌های ناسالم، اختیار اپراتور مستقل از نقش tenant، CLI، replay
+  پس از ابطال، rollback چهار عملیات provision/revoke/assign/release و عدم افشای reference.
+- API جزئیات status/ظرفیت و snapshot دسترسی خود کاربر، عدم impersonation با query، جداسازی
+  tenant، نبود bypass مرکزی، CSRF واقعی تخصیص/آزادسازی و no-store بررسی شدند.
+- مرز زمانی شروع شامل/پایان غیرشامل در policy، selector، gate و API هم‌زمان آزموده شد؛
+  User قدیمی در حافظه پس از غیرفعال‌سازی DB اجازه دسترسی نمی‌گیرد و خطای DB fail-open نیست.
+- PostgreSQL: رقابت reference جهانی بین دو tenant عمداً بعد از lookup هم‌زمان شد؛ فقط یک
+  grant/event ساخته شد و بازنده reference_conflict گرفت. replay و reference متفاوت در همان
+  tenant، و رقابت تخصیص با ابطال نیز آزموده شدند.
+- نبود N+1 در sections و rollback کل demo هنگام نبود مجوز entitlement آزموده شد.
+- **۳۰ مسیر / ۳۴ عملیات API** در Swagger؛ lint/format، system check، نبود migration جاافتاده
+  و OpenAPI validate/fail-on-warn موفق‌اند.
+- migration جدید فقط permission مدیریت entitlement را اضافه می‌کند؛ بازه و ظرفیت داده قبلی تغییر نمی‌کند.
+- PostgreSQL با pgserver موقت و خارج از dependencies برنامه اجرا شد؛ Docker/HiFlow/مرورگر واقعی اجرا نشده‌اند.
+
+## Catalog — گزارش اجرای قبلی
+
+- SQLite: **۲۸۴ تست موفق، ۸ skip**؛ PostgreSQL واقعی موقت: **۲۹۱ تست موفق، ۱ skip**.
+- ۸۹ مورد تست جدید (شامل پارامتری‌ها و دو تست هم‌زمانی PostgreSQL) برای Catalog اضافه شد.
+- پوشش فهرست/جزئیات محصول و قابلیت، feature با parent اشتباه، account/عضویت غیرفعال،
+  عدم bypass برای staff/superuser، تمام نقش‌های سازمانی، رد write عمومی، صفحه‌بندی و ترتیب ثابت.
+- تعداد queryهای nested catalog مستقل از تعداد محصولات آزموده شد؛ داده کاتالوگ grant/seat نمی‌سازد.
+- اعتبارسنجی کل manifest، کلید ناشناخته/JSON تکراری، محدودیت اندازه، code/name ناسالم،
+  مجوز مرکزی صریح، replay بدون write، حفظ UUID و grant هنگام تغییر نام و rollback تاریخچه آزموده شد.
+- PostgreSQL: sync اولیه هم‌زمان با ترتیب معکوس ورودی، فقط یک سری رکورد و تاریخچه می‌سازد؛
+  تغییر نام هم‌زمان، زنجیره before/after سریالی و نام محصول/قابلیت سازگار نگه می‌دارد.
+- **۲۸ مسیر / ۳۲ عملیات API** در Swagger؛ lint/format، system check، نبود migration
+  جاافتاده و OpenAPI validate/fail-on-warn موفق‌اند.
+- migration کاتالوگ فقط permission و CatalogChange را اضافه می‌کند؛ سیاست قیمت/خرید/حذف اضافه نشده است.
+- pgserver صرفاً ابزار موقت تست بود؛ وابستگی runtime نیست. Docker، مرورگر واقعی و HiFlow اجرا نشده‌اند.
+
+## Swagger و پوشش تمام APIها — گزارش اجرای قبلی
 
 - PostgreSQL واقعی موقت: **۲۰۲ تست موفق، ۱ skip** (guard مخصوص SQLite).
 - SQLite: **۱۹۷ تست موفق، ۶ skip** (تست‌های مختص PostgreSQL).

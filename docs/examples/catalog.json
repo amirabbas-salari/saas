@@ -1,0 +1,14 @@
+{
+  "products": [
+    {
+      "code": "hiflow",
+      "name": "HiFlow",
+      "features": [
+        {
+          "code": "projects",
+          "name": "Projects"
+        }
+      ]
+    }
+  ]
+}

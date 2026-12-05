@@ -8,6 +8,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     services:
+      rabbitmq:
+        image: rabbitmq:4.4.1
+        env:
+          RABBITMQ_DEFAULT_USER: ci-user
+          RABBITMQ_DEFAULT_PASS: ci-only-password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
       postgres:
         image: postgres:16-alpine
         env:
@@ -24,6 +36,8 @@ jobs:
     env:
       DJANGO_SETTINGS_MODULE: config.settings.test
       TEST_POSTGRES: "1"
+      TEST_RABBITMQ: "1"
+      INTEGRATIONS_RABBITMQ_URL: amqp://ci-user:ci-only-password@127.0.0.1:5672/%2F
       POSTGRES_DB: saas
       POSTGRES_USER: saas
       POSTGRES_PASSWORD: ci-only-password

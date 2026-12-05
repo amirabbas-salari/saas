@@ -31,7 +31,7 @@ No permissive CORS or cross-product cookie sharing is configured.
 
 Both schema and UI remain authenticated and non-cacheable. Public health and CSRF/login/logout
 operations are included in the schema even though opening the UI itself requires a session.
-All **25 API paths / 29 method operations**, including `/api/v1/me/` aliases and both health
+All **44 API paths / 50 method operations**, including `/api/v1/me/` aliases and both health
 checks, are documented. HTML `/admin/` and `/api-auth/` pages, automatic HEAD/OPTIONS, and the
 schema/UI delivery routes are not business operations in OpenAPI.
 
@@ -98,10 +98,32 @@ pytest tests/test_openapi.py -q
 | POST | `/api/v1/organizations/{org}/invitations/` | Invite existing user; one-time token |
 | POST | `/api/v1/invitations/accept/` | Target user accepts token |
 | GET | `/api/v1/products/` | Global catalog metadata; at least one active organization membership |
+| GET | `/api/v1/products/{product_id}/` | Product detail with nested features; same membership gate |
+| GET | `/api/v1/products/{product_id}/features/` | Paginated product features; unknown product returns 404 |
+| GET | `/api/v1/products/{product_id}/features/{feature_id}/` | Feature detail; parent/product mismatch returns 404 |
 | GET | `/api/v1/organizations/{org}/grants/` | Requires seats.view; includes inactive entitlements |
+| GET | `/api/v1/organizations/{org}/grants/{grant}/` | Requires seats.view; computed status and stored/available capacity |
+| GET | `/api/v1/organizations/{org}/feature-access/{feature}/` | Requires sections.view; caller-only commercial access snapshot |
 | GET | `/api/v1/organizations/{org}/grants/{grant}/seats/` | Requires seats.view |
 | PUT, DELETE | `/api/v1/organizations/{org}/grants/{grant}/seats/{user}/` | Idempotent assign/release; requires seats.manage |
-| GET | `/api/v1/organizations/{org}/audit/` | Requires audit.view |
+| GET | `/api/v1/organizations/{org}/billing/plans/` | Owner-only available immutable monthly IRR plans |
+| GET, POST | `/api/v1/organizations/{org}/billing/orders/` | Owner-only history/create pending order; strict offer_id + idempotency_key |
+| GET | `/api/v1/organizations/{org}/billing/orders/{order_id}/` | Owner-only same-tenant order and exact purchased period |
+| POST | `/api/v1/organizations/{org}/billing/orders/{order_id}/cancel/` | Idempotent pending cancellation; paid orders cannot be refunded here |
+| GET | `/api/v1/organizations/{org}/billing/subscriptions/` | Owner-only subscription periods/state; manual renewal |
+| GET | `/api/v1/organizations/{org}/usage/products/{product_id}/wallet/` | Owner-only product credit snapshot; missing wallet 404 |
+| GET | `/api/v1/organizations/{org}/usage/products/{product_id}/ledger/` | Owner-only paginated ledger, descending sequence; no private allocation reference |
+| GET | `/api/v1/organizations/{org}/usage/products/{product_id}/reservations/` | Owner-only reservation history; effective expiry independent of cleanup |
+| GET | `/api/v1/organizations/{org}/notifications/` | Current recipient's inbox only; optional unread=true/false |
+| GET | `/api/v1/organizations/{org}/notifications/unread-count/` | My delivered unread count, excluding suppressed messages |
+| GET, PUT | `/api/v1/organizations/{org}/notifications/preferences/` | My per-org activity preference; required administrative category cannot be disabled |
+| GET | `/api/v1/organizations/{org}/notifications/{delivery_id}/` | My visible delivery; GET does not mark read |
+| POST | `/api/v1/organizations/{org}/notifications/{delivery_id}/read/` | CSRF-protected idempotent read, no body |
+| GET | `/api/v1/organizations/{org}/audit/` | Requires audit.view; exact action/actor/target, system-only and time filters |
+| GET | `/api/v1/organizations/{org}/audit/{entry_id}/` | Read one same-tenant entry; safe metadata, no staff bypass |
+
+Catalog metadata is read-only through HTTP. Central writes use the permission-gated, audited
+`sync_catalog` management command, not tenant roles; see [catalog.md](catalog.md).
 
 Organization creation is administrative-only via `provision_organization`; authenticated public POST returns 405.
 PATCH membership requires both `{"role": "member", "is_active": false}` and members.manage;
@@ -115,8 +137,22 @@ Invitations and organization creation do not allocate seats.
 
 The sections endpoint is an unpaginated product array. Other paginated lists use DRF's `{count, next, previous, results}` envelope (50 per page).
 UUIDs are strings over the wire; dates are UTC ISO-8601.
-No API to mark payments successful, mint grants or bypass product permissions exists.
-Provisioning/revocation are trusted internal services pending billing integration.
+No PUBLIC API to mark payments successful, mint grants or bypass product permissions exists.
+[Billing](billing.md) supports operator-confirmed manual IRR settlement, not a gateway. Organization
+owners create pending orders; amount/currency/paid state are server-controlled. One UTC Gregorian
+calendar month is applied atomically after verified manual confirmation; early renewal starts at
+the current end, lapsed renewal at confirmation. Plan changes/refunds/tax calculation are not implemented.
+Provisioning/revocation remain internal services, with permission-gated operator wrappers and
+`provision_entitlement` / `revoke_entitlement` commands. These never prove payment; see
+[entitlements.md](entitlements.md) for central permissions, strict validation and replay behavior.
+Grant detail and feature-access snapshots are non-cacheable observations, not seat reservations,
+service introspection or resource authorization. All Entitlements responses use no-store.
+
+Audit list filters and detail are documented in [audit.md](audit.md). Filters are strict and
+combine with AND, after tenant authorization; unknown/duplicate/malformed parameters return 400.
+Time bounds are timezone-aware: inclusive created_after, exclusive created_before. Numbered pages
+are live, not export snapshots. Metadata is projected through a typed per-action allowlist; legacy
+unknown/invalid fields are hidden, not erased from storage. All Audit responses use no-store.
 
 ## Errors
 
@@ -149,6 +185,33 @@ errors rather than claiming a uniform error envelope across all errors.
 
 Current types: `organization.created`, `membership.changed`, `invitation.created`,
 `invitation.accepted`, `membership.access_changed`, `entitlement.provisioned`, `entitlement.revoked`, `seat.assigned`,
-`seat.released`. These describe implemented foundation changes, not final HiFlow integration contracts.
+`seat.released`, `entitlement.extended`, `billing.order_created`, `billing.order_cancelled`,
+`billing.payment_confirmed`. These describe implemented foundation changes, not final HiFlow integration contracts.
 Event versions are per organization, not per seat. No tokens/passwords are emitted.
-No broker or externally callable introspection endpoint is wired yet.
+RabbitMQ transport and operator workers are implemented; see [integrations.md](integrations.md)
+for confirms, bounded outbox retry, quarantine, controlled replay and ordered local consumers.
+A real product handler and snapshot/reconciliation are not wired, and no public message-ingress
+or introspection endpoint is exposed. No new HTTP route was added for the broker; the current
+44 paths / 50 operations remain covered by Swagger. Local real-broker validation is pending CI.
+
+
+## Product usage credits
+
+[Usage/Credits](usage.md) provides product-isolated organization wallets with integer nonmonetary
+credits. Only central operators allocate credits; only trusted in-process ProductConsumer callers
+reserve/consume/release. There is NO public mutation API or independent service authentication yet.
+Credit balance does not confer entitlement, seat or resource permission. The three GET reports above
+require an active owner membership with no staff bypass; all responses are no-store. Wallet creation
+is explicit on allocation. Reservations cease blocking immediately at expiration, regardless of cleanup.
+Billing prices/subscriptions do not automatically allocate credits. Amounts are int64; JavaScript
+clients must use lossless integer parsing beyond Number.MAX_SAFE_INTEGER.
+
+
+## Private in-app notifications
+
+[Notifications](notifications.md) is explicit trusted in-process creation only, with recipient/org
+idempotency and per-org preferences. No public creation, email delivery or automatic event subscription.
+Active membership is required, but no owner/staff role can see another recipient's messages. Plain text
+must be escaped by the frontend. Opt-out suppresses only future new activity keys, not mandatory
+administrative notices or already-delivered messages. Suppressed keys remain suppressed on retries.
+All responses/errors are no-store; writes require CSRF. Message content is not copied to Audit/Outbox.

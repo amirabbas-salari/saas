@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 29
+        len(resolved) == 50
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -295,3 +295,67 @@ assert.equal(config.validatorUrl, null);
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_audit_query_and_detail_contract_is_documented(schema):
+    path = "/api/v1/organizations/{organization_id}/audit/"
+    listing = schema["paths"][path]["get"]
+    query = {item["name"]: item for item in listing["parameters"] if item["in"] == "query"}
+    assert set(query) == {
+        "page",
+        "action",
+        "actor_id",
+        "target_id",
+        "system_only",
+        "created_after",
+        "created_before",
+    }
+    assert query["system_only"]["schema"]["type"] == "boolean"
+    for name in ("created_after", "created_before"):
+        assert query[name]["schema"]["format"] == "date-time"
+    for name in ("actor_id", "target_id"):
+        assert query[name]["schema"]["format"] == "uuid"
+    assert {"400", "403", "404"} <= listing["responses"].keys()
+    detail = schema["paths"][path + "{entry_id}/"]["get"]
+    assert {"403", "404"} <= detail["responses"].keys()
+    assert not any(item["in"] == "query" for item in detail.get("parameters", []))
+    assert schema["components"]["schemas"]["Audit"]["properties"]["metadata"]["readOnly"]
+
+
+def test_billing_contract_does_not_offer_payment_success_input(schema):
+    prefix = "/api/v1/organizations/{organization_id}/billing/"
+    request = body_schema(schema, prefix + "orders/", "post")
+    assert set(request["properties"]) == {"offer_id", "idempotency_key"}
+    assert set(request["required"]) == {"offer_id", "idempotency_key"}
+    for path in schema["paths"]:
+        assert "confirm-payment" not in path and "webhook" not in path
+    cancel = schema["paths"][prefix + "orders/{order_id}/cancel/"]["post"]
+    assert "requestBody" not in cancel
+    assert {"403", "404", "409"} <= cancel["responses"].keys()
+    payment_schemas = schema["components"]["schemas"]
+    for name in ("Order", "Offer", "Subscription"):
+        assert "settlement_reference" not in payment_schemas[name]["properties"]
+
+
+def test_usage_apis_are_owner_read_only_and_hide_internal_identifiers(schema):
+    prefix = "/api/v1/organizations/{organization_id}/usage/products/{product_id}/"
+    for suffix in ("wallet/", "ledger/", "reservations/"):
+        assert set(schema["paths"][prefix + suffix]) == {"get"}
+        assert {"403", "404"} <= schema["paths"][prefix + suffix]["get"]["responses"].keys()
+    components = schema["components"]["schemas"]
+    assert "allocation_reference" not in components["Ledger"]["properties"]
+    assert "idempotency_key" not in components["Reservation"]["properties"]
+    assert "available" in components["Wallet"]["properties"]
+
+
+def test_notifications_swagger_has_no_public_creation_and_strict_preferences(schema):
+    prefix = "/api/v1/organizations/{organization_id}/notifications/"
+    assert set(schema["paths"][prefix]) == {"get"}
+    assert set(schema["paths"][prefix + "preferences/"]) == {"get", "put"}
+    request = body_schema(schema, prefix + "preferences/", "put")
+    assert set(request["properties"]) == {"activity_enabled"}
+    assert request["required"] == ["activity_enabled"]
+    assert "requestBody" not in schema["paths"][prefix + "{delivery_id}/read/"]["post"]
+    props = schema["components"]["schemas"]["Inbox"]["properties"]
+    assert not {"recipient_id", "idempotency_key", "organization_id"} & props.keys()
+    assert "Plain text" in props["title"]["description"]

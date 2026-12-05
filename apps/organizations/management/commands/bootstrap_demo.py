@@ -8,7 +8,8 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from apps.catalog.models import Feature, Product
-from apps.entitlements.services import provision_grant
+from apps.catalog.services import synchronize_catalog
+from apps.entitlements.services import provision_grant_as_operator
 from apps.organizations.services import accept_invitation, create_organization, invite_existing_user
 
 
@@ -44,21 +45,45 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
         _, token = invite_existing_user(actor=owner, organization_id=org.id, user_id=member.id)
         accept_invitation(actor=member, token=token)
-        product, _ = Product.objects.get_or_create(code="hiflow", defaults={"name": "HiFlow"})
-        feature, _ = Feature.objects.get_or_create(
-            product=product,
-            code="projects",
-            defaults={"name": "Projects"},
+        # Preserve existing metadata; route even the local bootstrap through the audited writer.
+        product = Product.objects.select_for_update().filter(code="hiflow").first()
+        feature = (
+            Feature.objects.filter(product=product, code="projects").first() if product else None
         )
+        try:
+            synchronize_catalog(
+                actor=operator,
+                manifest={
+                    "products": [
+                        {
+                            "code": "hiflow",
+                            "name": product.name if product else "HiFlow",
+                            "features": [
+                                {
+                                    "code": "projects",
+                                    "name": feature.name if feature else "Projects",
+                                }
+                            ],
+                        }
+                    ]
+                },
+            )
+        except PermissionDenied as exc:
+            raise CommandError(str(exc)) from exc
+        feature = Feature.objects.get(product__code="hiflow", code="projects")
         now = timezone.now()
-        grant = provision_grant(
-            organization_id=org.id,
-            feature=feature,
-            reference=f"demo:{org.id}",
-            seat_limit=2,
-            starts_at=now,
-            ends_at=now + timedelta(days=30),
-        )
+        try:
+            grant = provision_grant_as_operator(
+                actor=operator,
+                organization_id=org.id,
+                feature=feature,
+                reference=f"demo:{org.id}",
+                seat_limit=2,
+                starts_at=now,
+                ends_at=now + timedelta(days=30),
+            )
+        except PermissionDenied as exc:
+            raise CommandError(str(exc)) from exc
         self.stdout.write(
             self.style.SUCCESS(
                 f"Organization: {org.id}\nGrant: {grant.id}\nMember: {member.id}\n"

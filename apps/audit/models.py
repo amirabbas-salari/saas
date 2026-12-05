@@ -15,3 +15,15 @@ class AuditEntry(models.Model):
 
     class Meta:
         ordering = ["-created_at", "id"]
+        indexes = [
+            models.Index(fields=["organization", "-created_at", "id"], name="audit_org_time_idx"),
+            models.Index(
+                fields=["organization", "action", "-created_at"], name="audit_org_action_idx"
+            ),
+            models.Index(
+                fields=["organization", "actor", "-created_at"], name="audit_org_actor_idx"
+            ),
+            models.Index(
+                fields=["organization", "target_id", "-created_at"], name="audit_org_target_idx"
+            ),
+        ]

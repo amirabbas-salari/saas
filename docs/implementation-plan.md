@@ -1,0 +1,23 @@
+# ترتیب تکمیل اپ‌ها
+
+اصل کار: **هر مرحله یک اپ**؛ دامنه و موارد خارج از دامنه روشن، منطق نوشتن در service،
+خواندن در selector، API و Swagger هم‌زمان با پیاده‌سازی، تست مجوز/tenant/rollback و در صورت
+نیاز هم‌زمانی واقعی PostgreSQL، سپس مستندات و گزارش نتیجه. «تکمیل» برای قرارداد همان مرحله
+است؛ معادل آماده‌بودن کل پلتفرم برای production نیست.
+
+| ترتیب | اپ | وضعیت و شرط خروج |
+| --- | --- | --- |
+| ۱ | Accounts | قرارداد session/profile/password/revocation/security-events موجود و تست‌شده؛ OIDC/MFA/recovery مرحله جدا با انتخاب IdP است |
+| ۲ | Organizations | قرارداد چندسازمانی، دعوت کاربران موجود، نقش/override و حفاظت مالک موجود و تست‌شده؛ ثبت‌نام با ایمیل و تعطیلی سازمان خارج از این قرارداد است |
+| ۳ | Catalog | تکمیل‌شده: خواندن محصول/قابلیت، مدیریت مرکزی با مجوز، تاریخچه اتمیک، idempotency، Swagger و تست‌های PostgreSQL؛ [قرارداد](catalog.md) |
+| ۴ | Entitlements | تکمیل‌شده در دامنه فعلی: grant/seat، وضعیت/ظرفیت، snapshot دسترسی خود کاربر، ابزار مرکزی مجوزدار، اعتبارسنجی و replay، تست رقابت/ابطال و Swagger؛ [قرارداد](entitlements.md) |
+| ۵ | Audit | تکمیل‌شده در دامنه فعلی: فیلتر/جزئیات tenant-safe، allowlist متادیتا، index، تراکنش و Swagger؛ retention فعلاً بدون حذف خودکار و نیازمند تصمیم production؛ [قرارداد](audit.md) |
+| ۶ | Integrations | RabbitMQ انتخاب و adapter/worker/confirm/retry/قرنطینه/replay و قرارداد/receipt/checkpoint پیاده شد؛ تست broker واقعی برای CI اضافه شده و هنوز محلی اجرا نشده؛ handler محصول و snapshot/reconciliation همچنان جدا؛ [قرارداد](integrations.md) |
+| ۷ | Billing | پرداخت دستی/IRR/پلن محصول/تمدید ماهانه دستی با انتخاب کاربر؛ سفارش owner، تأیید اپراتور و grant اتمیک، تست رقابت و Swagger پیاده شد؛ مالیات قانونی/درگاه/refund جدا؛ [قرارداد](billing.md) |
+| ۸ | Usage/Credits | با انتخاب کاربر: کیف سازمان/محصول، تخصیص دستی، موجودی بدون انقضا، رزرو/مصرف و مصرف‌کننده داخلی؛ ledger و بررسی سازگاری، Swagger و رقابت PostgreSQL پیاده شد؛ سرویس مستقل/اتصال Billing جدا؛ [قرارداد](usage.md) |
+| ۹ | Notifications | با انتخاب کاربر فقط in-app/ایجاد داخلی/ترجیحات کاربر×سازمان؛ صندوق خصوصی، unread/read، suppression پایدار، dedupe، Swagger و رقابت PostgreSQL پیاده شد؛ کانال خارجی و اتصال خودکار جدا؛ [قرارداد](notifications.md) |
+| ۱۰ | اتصال HiFlow | قرارداد سرویس مستقل، هویت سرویس، snapshot/reconciliation، gate تمام HTTP/WS و برنامه انتقال/rollback |
+
+ترتیب وابستگی ممکن است برای تصمیمی مثل انتخاب IdP یا broker نیاز به توقف داشته باشد؛
+به‌جای انتخاب حدسی سرویس خارجی، تصمیم لازم صریح مطرح می‌شود. endpoint یا اپ خالی به‌عنوان
+قابلیت تکمیل‌شده شمرده نمی‌شود. Swagger و تست پوشش مسیرها برای **تمام APIهای بعدی** الزامی است.

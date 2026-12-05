@@ -1,0 +1,19 @@
+from argparse import ArgumentTypeError
+from uuid import UUID
+
+from django.contrib.auth import get_user_model
+from django.core.management.base import CommandError
+
+
+def operator(username):
+    try:
+        return get_user_model().objects.get(username=username)
+    except get_user_model().DoesNotExist as exc:
+        raise CommandError("Central operator not found.") from exc
+
+
+def uuid_argument(value):
+    try:
+        return UUID(value)
+    except ValueError as exc:
+        raise ArgumentTypeError("Expected a UUID.") from exc

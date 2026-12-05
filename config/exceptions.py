@@ -1,3 +1,4 @@
+from django.views.debug import SafeExceptionReporterFilter
 from rest_framework.views import exception_handler as drf_exception_handler
 
 
@@ -15,3 +16,12 @@ def exception_handler(exc, context):
     if isinstance(exc, DomainError):
         return Response({"code": exc.code, "detail": exc.message}, status=exc.status)
     return drf_exception_handler(exc, context)
+
+
+# AMQP connection URLs carry credentials but Django's default secret-key regex does not
+# recognize a setting ending in URL. Redact it even on local technical debug pages.
+class PlatformExceptionReporterFilter(SafeExceptionReporterFilter):
+    def cleanse_setting(self, key, value):
+        if key == "INTEGRATIONS_RABBITMQ_URL":
+            return self.cleansed_substitute
+        return super().cleanse_setting(key, value)
