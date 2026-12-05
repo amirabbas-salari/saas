@@ -7,6 +7,14 @@
 - [قرارداد API و رویدادها](docs/api.md)
 - [ماژول Accounts: API، امنیت و راهنمای استفاده](docs/accounts.md)
 - [عضویت دعوت‌محور، مجوزهای سازمانی و سکشن‌ها](docs/organization-access.md)
+- [Catalog: کاتالوگ، API و مدیریت مرکزی متادیتا](docs/catalog.md)
+- [Entitlements: حق استفاده، صندلی و عملیات مرکزی](docs/entitlements.md)
+- [Audit: تاریخچه سازمان، فیلترها و سیاست نگهداری](docs/audit.md)
+- [Integrations: RabbitMQ، worker، retry، قرنطینه و replay](docs/integrations.md)
+- [Billing: پلن ماهانه و پرداخت دستی ریالی](docs/billing.md)
+- [Usage/Credits: کیف محصولی، رزرو، مصرف و دفترکل](docs/usage.md)
+- [Notifications: صندوق خصوصی و ترجیحات سازمانی](docs/notifications.md)
+- [ترتیب تکمیل اپ‌ها و شرط خروج هر مرحله](docs/implementation-plan.md)
 
 ## پیاده‌سازی‌شده
 
@@ -16,15 +24,22 @@
 - ساخت سازمان فقط از مسیر مدیریتی مرکزی؛ API ساخت سازمان توسط کاربر عادی بسته است.
 - فهرست سازمان‌ها/مجوزهای حساب و سکشن‌های محصول با وضعیت دسترسی واقعی همان کاربر.
 - دعوت امن و یک‌بارمصرف **کاربران مرکزی موجود**؛ تحویل دستی توکن، بدون ایمیل فعلاً.
-- کاتالوگ محصول/قابلیت، entitlement دستی داخلی، تخصیص/آزادسازی idempotent صندلی.
+- Catalog: فهرست/جزئیات محصول و قابلیت، مدیریت مرکزی idempotent با مجوز صریح و تاریخچه اتمیک.
+- Entitlements: provisioning/ابطال کنترل‌شده، وضعیت و ظرفیت grant، بررسی دسترسی خود کاربر و صندلی idempotent.
 - کنترل ظرفیت با قفل PostgreSQL؛ آزادسازی صندلی هنگام غیرفعال‌شدن عضویت.
 - گیت تجاری دسترسی (جدا از permission منابع HiFlow).
-- Audit و Outbox اتمیک، helper تحویل با retry و Inbox برای dedupe اثرات DB.
+- Audit سازمانی فیلترپذیر و جزئیات فقط‌خواندنی، متادیتای allowlistشده و ثبت اتمیک با Outbox.
+- adapter RabbitMQ با confirm، worker انتشار/مصرف، retry محدود، قرنطینه و replay اپراتوری.
+- Inbox/checkpoint برای dedupe و کنترل ترتیب DB؛ consumer بدون handler واقعی شروع نمی‌شود.
 - Swagger UI برای تمام APIهای موجود، شامل health؛ قرارداد OpenAPI و تست خودکار پوشش مسیرها.
+- Billing دستی ریالی: پلن immutable چندقابلیتی، سفارش مالک، تأیید اپراتور و تمدید ماهانه اتمیک.
+- Usage/Credits: کیف مستقل محصول/سازمان، تخصیص مرکزی، رزرو/مصرف، انقضای رزرو و بررسی دفترکل.
+- Notifications: صندوق خصوصی in-app، unread/read و ترجیحات کاربر/سازمان با ایجاد داخلی idempotent.
 - migration، تست API/دامنه/CSRF/هم‌زمانی و CI با PostgreSQL.
 
-**هنوز انجام نشده:** OIDC/SSO، پرداخت و subscription واقعی، ledger اعتبار، اتصال HiFlow،
-ایمیل دعوت و ثبت‌نام عمومی، اعلان‌ها، broker/worker واقعی، reconciliation و مهاجرت legacy.
+**هنوز انجام نشده:** OIDC/SSO، درگاه پرداخت/تمدید خودکار/صورتحساب مالیاتی، خرید بسته اعتبار، اتصال HiFlow،
+ایمیل دعوت و ثبت‌نام عمومی، کانال‌های ایمیل/SMS/push اعلان، handler واقعی HiFlow، reconciliation و مهاجرت legacy.
+آزمون واقعی RabbitMQ برای CI تنظیم شده ولی در محیط محلی این مرحله اجرا نشده است؛ [محدودیت‌ها](docs/integrations.md).
 
 ## اجرای محلی با Docker (پیشنهادی)
 
@@ -43,9 +58,23 @@ Swagger: `http://localhost:8000/api/v1/docs/` (پس از ورود).
 Schema: `http://localhost:8000/api/v1/schema/` (نیازمند نشست).
 API: `http://localhost:8000/api/v1/organizations/`.
 ورود با حساب demo: `http://localhost:8000/api-auth/login/`.
+برای مدیریت متادیتا توسط اپراتور مرکزی، [فرمان sync_catalog](docs/catalog.md#مدیریت-مرکزی-از-فرمان-عملیاتی) موجود است.
 کاربر demo دسترسی ادمین ندارد. برای POST/PUT/PATCH/DELETE از session + CSRF استفاده کنید؛
 نشست ایجادشده از صفحه ورود قابل استفاده در frontend هم‌مبدأ است.
 Compose فقط برای توسعه است و PostgreSQL را روی میزبان publish نمی‌کند.
+
+### فعال‌کردن RabbitMQ اختیاری
+
+در `.env`، RABBITMQ_USER/PASSWORD و INTEGRATIONS_RABBITMQ_URL را با اطلاعات خود پر کنید؛
+PostgreSQL نیز باید کامل تنظیم باشد. URL در شبکه Compose از host برابر rabbitmq استفاده می‌کند.
+
+```bash
+docker compose --profile messaging up --build
+docker compose exec web python manage.py outbox_status
+```
+
+این profile سرویس RabbitMQ و publisher را اضافه می‌کند؛ consumer پیش‌فرض فعال نیست تا handler
+واقعی ثبت شود. replay و تنظیمات TLS/ACL و محدودیت تست واقعی در [راهنمای Integrations](docs/integrations.md) است.
 
 ## اجرای سریع بدون Docker (SQLite؛ فقط بررسی محلی)
 

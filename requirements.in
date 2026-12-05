@@ -5,6 +5,7 @@ psycopg[binary]>=3.2,<4
 drf-spectacular>=0.28,<0.30
 drf-spectacular-sidecar>=2026.10,<2027
 gunicorn>=23,<24
+aio-pika>=9,<10
 pytest>=8,<10
 pytest-django>=4.9,<5
 ruff>=0.11,<1

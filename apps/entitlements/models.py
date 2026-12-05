@@ -18,6 +18,7 @@ class FeatureGrant(models.Model):
 
     class Meta:
         ordering = ["starts_at", "id"]
+        permissions = [("manage_entitlements", "Can provision and revoke central entitlements")]
         constraints = [
             models.UniqueConstraint(fields=["organization", "feature"], name="unique_org_feature"),
             models.CheckConstraint(

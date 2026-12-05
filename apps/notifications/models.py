@@ -1,0 +1,94 @@
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+from .policy import MAX_BODY_LENGTH, MAX_TITLE_LENGTH, Category
+
+
+class Notification(models.Model):
+    """Immutable recipient-scoped intent, including suppressed requests for deduplication."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    idempotency_key = models.UUIDField()
+    source = models.CharField(max_length=80)
+    category = models.CharField(max_length=24, choices=Category.choices)
+    title = models.CharField(max_length=MAX_TITLE_LENGTH)
+    body = models.TextField(max_length=MAX_BODY_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["organization", "recipient", "-created_at", "id"],
+                name="notification_recipient_inbox",
+            )
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "recipient", "idempotency_key"],
+                name="notification_recipient_key",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(category__in=Category.values), name="notification_known_category"
+            ),
+        ]
+
+
+class Delivery(models.Model):
+    """In-app delivery means committed inbox visibility, NOT seen by a human."""
+
+    class Channel(models.TextChoices):
+        IN_APP = "in_app", "In application"
+
+    class Status(models.TextChoices):
+        DELIVERED = "delivered", "Visible in inbox"
+        SUPPRESSED = "suppressed", "Suppressed by recipient preference"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    notification = models.ForeignKey(Notification, on_delete=models.PROTECT)
+    channel = models.CharField(max_length=24, choices=Channel.choices, default=Channel.IN_APP)
+    status = models.CharField(max_length=24, choices=Status.choices)
+    delivered_at = models.DateTimeField(null=True)
+    read_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["notification", "channel"], name="notification_channel_delivery"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(channel="in_app"), name="notification_supported_channel"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="delivered", delivered_at__isnull=False)
+                    | models.Q(status="suppressed", delivered_at__isnull=True, read_at__isnull=True)
+                ),
+                name="notification_delivery_state",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(read_at__isnull=True)
+                | models.Q(read_at__gte=models.F("delivered_at")),
+                name="notification_read_after_delivery",
+            ),
+        ]
+
+
+class Preference(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    activity_enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "user"], name="notification_user_preference"
+            )
+        ]

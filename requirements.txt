@@ -24,3 +24,10 @@ ruff==0.17.6
 sqlparse==0.6.1
 typing_extensions==4.16.0
 uritemplate==4.2.0
+aio-pika==9.6.2
+aiormq==6.9.4
+pamqp==3.3.0
+yarl==1.25.1
+idna==3.20
+multidict==7.2.1
+propcache==0.5.4

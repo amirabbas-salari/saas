@@ -4,13 +4,29 @@ from django.views.decorators.cache import never_cache
 from drf_spectacular.views import SpectacularAPIView
 
 from apps.accounts.api import MeView
-from apps.audit.api import AuditListView
-from apps.catalog.api import ProductListView
+from apps.audit.api import AuditDetailView, AuditListView
+from apps.billing.api import (
+    OfferListView,
+    OrderCancelView,
+    OrderDetailView,
+    OrderListView,
+    SubscriptionListView,
+)
+from apps.catalog.api import FeatureDetailView, FeatureListView, ProductDetailView, ProductListView
 from apps.entitlements.api import (
+    FeatureAccessView,
+    GrantDetailView,
     GrantListView,
     OrganizationSectionsView,
     SeatDetailView,
     SeatListView,
+)
+from apps.notifications.api import (
+    InboxDetailView,
+    InboxListView,
+    NotificationPreferencesView,
+    NotificationReadView,
+    NotificationUnreadView,
 )
 from apps.organizations.api import (
     AccessOptionsView,
@@ -22,6 +38,7 @@ from apps.organizations.api import (
     OrganizationDetailView,
     OrganizationListView,
 )
+from apps.usage.api import LedgerListView, ReservationListView, WalletView
 
 from .docs import SwaggerUIView
 from .health import live, ready
@@ -37,6 +54,13 @@ urlpatterns = [
     path("api/v1/accounts/", include("apps.accounts.urls")),
     path("api/v1/me/", MeView.as_view(), name="me"),  # Backward-compatible alias.
     path("api/v1/products/", ProductListView.as_view(), name="products"),
+    path("api/v1/products/<uuid:product_id>/", ProductDetailView.as_view(), name="product"),
+    path("api/v1/products/<uuid:product_id>/features/", FeatureListView.as_view(), name="features"),
+    path(
+        "api/v1/products/<uuid:product_id>/features/<uuid:feature_id>/",
+        FeatureDetailView.as_view(),
+        name="feature",
+    ),
     path("api/v1/organizations/", OrganizationListView.as_view(), name="organizations"),
     path("api/v1/organizations/<uuid:pk>/", OrganizationDetailView.as_view(), name="organization"),
     path("api/v1/invitations/accept/", InvitationAcceptView.as_view(), name="invitation-accept"),
@@ -53,9 +77,61 @@ urlpatterns = [
     ),
     path(org + "sections/", OrganizationSectionsView.as_view(), name="sections"),
     path(org + "grants/", GrantListView.as_view(), name="grants"),
+    path(org + "grants/<uuid:grant_id>/", GrantDetailView.as_view(), name="grant"),
+    path(
+        org + "feature-access/<uuid:feature_id>/",
+        FeatureAccessView.as_view(),
+        name="feature-access",
+    ),
     path(org + "grants/<uuid:grant_id>/seats/", SeatListView.as_view(), name="seats"),
     path(
         org + "grants/<uuid:grant_id>/seats/<uuid:user_id>/", SeatDetailView.as_view(), name="seat"
     ),
+    path(org + "billing/plans/", OfferListView.as_view(), name="billing-plans"),
+    path(org + "billing/orders/", OrderListView.as_view(), name="billing-orders"),
+    path(org + "billing/orders/<uuid:order_id>/", OrderDetailView.as_view(), name="billing-order"),
+    path(
+        org + "billing/orders/<uuid:order_id>/cancel/",
+        OrderCancelView.as_view(),
+        name="billing-order-cancel",
+    ),
+    path(
+        org + "billing/subscriptions/", SubscriptionListView.as_view(), name="billing-subscriptions"
+    ),
+    path(
+        org + "usage/products/<uuid:product_id>/wallet/", WalletView.as_view(), name="usage-wallet"
+    ),
+    path(
+        org + "usage/products/<uuid:product_id>/ledger/",
+        LedgerListView.as_view(),
+        name="usage-ledger",
+    ),
+    path(
+        org + "usage/products/<uuid:product_id>/reservations/",
+        ReservationListView.as_view(),
+        name="usage-reservations",
+    ),
+    path(org + "notifications/", InboxListView.as_view(), name="notification-inbox"),
+    path(
+        org + "notifications/unread-count/",
+        NotificationUnreadView.as_view(),
+        name="notification-unread-count",
+    ),
+    path(
+        org + "notifications/preferences/",
+        NotificationPreferencesView.as_view(),
+        name="notification-preferences",
+    ),
+    path(
+        org + "notifications/<uuid:delivery_id>/",
+        InboxDetailView.as_view(),
+        name="notification-detail",
+    ),
+    path(
+        org + "notifications/<uuid:delivery_id>/read/",
+        NotificationReadView.as_view(),
+        name="notification-read",
+    ),
     path(org + "audit/", AuditListView.as_view(), name="audit"),
+    path(org + "audit/<uuid:entry_id>/", AuditDetailView.as_view(), name="audit-entry"),
 ]

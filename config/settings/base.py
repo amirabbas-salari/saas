@@ -20,6 +20,9 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.organizations",
     "apps.catalog",
+    "apps.billing",
+    "apps.usage",
+    "apps.notifications",
     "apps.entitlements",
     "apps.audit",
     "apps.integrations",
@@ -126,6 +129,15 @@ SPECTACULAR_SETTINGS = {
         }
     },
     "TAGS": [
+        {
+            "name": "Notifications",
+            "description": "Private organization inbox and recipient preferences.",
+        },
+        {
+            "name": "Usage",
+            "description": "Product-isolated nonmonetary credits and reservation history.",
+        },
+        {"name": "Billing", "description": "Manual IRR payments and monthly product plans."},
         {"name": "Health", "description": "Public liveness and database readiness."},
         {
             "name": "Accounts",
@@ -149,3 +161,16 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
 }
+
+# No broker connection is opened during HTTP startup. Workers require explicit RabbitMQ config.
+INTEGRATIONS_RABBITMQ_URL = os.environ.get("INTEGRATIONS_RABBITMQ_URL", "")
+INTEGRATIONS_EXCHANGE = "saas.events.v1"
+INTEGRATIONS_QUEUE = os.environ.get("INTEGRATIONS_QUEUE", "saas.platform.events.v1")
+INTEGRATIONS_CONSUMER = os.environ.get("INTEGRATIONS_CONSUMER", "platform-v1")
+# Trusted dotted callable accepting one validated envelope. No default/no-op handler.
+INTEGRATIONS_EVENT_HANDLER = ""
+INTEGRATIONS_OUTBOX_MAX_ATTEMPTS = 10
+INTEGRATIONS_CONSUMER_MAX_ATTEMPTS = 3
+INTEGRATIONS_CONSUMER_RETRY_SECONDS = 2
+
+DEFAULT_EXCEPTION_REPORTER_FILTER = "config.exceptions.PlatformExceptionReporterFilter"
