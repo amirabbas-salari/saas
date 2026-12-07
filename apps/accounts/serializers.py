@@ -82,3 +82,11 @@ class OrganizationContextSerializer(serializers.Serializer):
         from apps.organizations.selectors import effective_permissions
 
         return sorted(effective_permissions(membership))
+
+
+class RegistrationSerializer(StrictSerializer):
+    username = serializers.CharField(max_length=150, trim_whitespace=False)
+    password = serializers.CharField(max_length=4096, write_only=True, trim_whitespace=False)
+    password_confirm = serializers.CharField(
+        max_length=4096, write_only=True, trim_whitespace=False
+    )

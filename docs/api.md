@@ -4,7 +4,7 @@ Interactive Swagger UI: `GET /api/v1/docs/` (authenticated; redirects to login).
 Machine-readable OpenAPI: `GET /api/v1/schema/` (authenticated; anonymous callers receive 403).
 Schema is also generated/validated in CI; it is not a claim of a completed product API.
 Business endpoints require an authenticated Django session. Health checks and the accounts
-CSRF/login/logout endpoints allow anonymous callers; unsafe methods still enforce CSRF.
+CSRF/register/login/logout endpoints allow anonymous callers; unsafe methods still enforce CSRF.
 The accounts module is detailed in [accounts.md](accounts.md); organization-scoped access and
 invitation-only enrollment are detailed in [organization-access.md](organization-access.md).
 An identity without active membership can manage its account/accept invitations but cannot use business data.
@@ -31,7 +31,7 @@ No permissive CORS or cross-product cookie sharing is configured.
 
 Both schema and UI remain authenticated and non-cacheable. Public health and CSRF/login/logout
 operations are included in the schema even though opening the UI itself requires a session.
-All **44 API paths / 50 method operations**, including `/api/v1/me/` aliases and both health
+All **47 API paths / 54 method operations**, including `/api/v1/me/` aliases and both health
 checks, are documented. HTML `/admin/` and `/api-auth/` pages, automatic HEAD/OPTIONS, and the
 schema/UI delivery routes are not business operations in OpenAPI.
 
@@ -80,6 +80,8 @@ pytest tests/test_openapi.py -q
 | GET | `/health/live/` | Process liveness |
 | GET | `/health/ready/` | Database reachability (not migration / broker readiness) |
 | GET | `/api/v1/accounts/csrf/` | Public CSRF bootstrap |
+| POST | `/api/v1/accounts/register/` | Public CSRF-protected username/password registration; active ordinary user, no automatic login |
+| GET | `/api/v1/accounts/service-identities/` | Current user mappings only, no self-binding |
 | POST | `/api/v1/accounts/login/` | Password login; CSRF required even for anonymous callers |
 | POST | `/api/v1/accounts/logout/` | Idempotent current-session logout; CSRF required |
 | GET, PATCH | `/api/v1/accounts/me/` | Current identity / edit first_name and last_name only |
@@ -88,7 +90,8 @@ pytest tests/test_openapi.py -q
 | POST | `/api/v1/accounts/sessions/revoke-all/` | Invalidate all this user's Django sessions |
 | GET | `/api/v1/accounts/security-events/` | Current user's security history |
 | GET | `/api/v1/accounts/organizations/` | Own memberships, per-organization roles and effective permissions |
-| GET | `/api/v1/organizations/` | List own organizations; public POST creation is disabled |
+| GET, POST | `/api/v1/organizations/` | List own organizations / create own organization with name + UUID idempotency_key |
+| GET | `/api/v1/organizations/{org}/service-identities/` | Owner-only recorded organization-to-product identity mappings |
 | GET | `/api/v1/organizations/{org}/` | Organization detail for active members |
 | GET | `/api/v1/organizations/{org}/memberships/` | Requires members.view |
 | GET, PUT | `/api/v1/organizations/{org}/memberships/{membership}/access/` | Replace role and granular overrides; access.manage + delegation checks |
@@ -125,7 +128,8 @@ pytest tests/test_openapi.py -q
 Catalog metadata is read-only through HTTP. Central writes use the permission-gated, audited
 `sync_catalog` management command, not tenant roles; see [catalog.md](catalog.md).
 
-Organization creation is administrative-only via `provision_organization`; authenticated public POST returns 405.
+Organization self-service POST is enabled for active authenticated users; caller becomes owner.
+`provision_organization` remains permission-gated for administrative creation. See [onboarding and identities](onboarding-and-identities.md).
 PATCH membership requires both `{"role": "member", "is_active": false}` and members.manage;
 role changes additionally require access.manage. Reactivation requires a fresh invitation, not PATCH.
 Issue invitation (members.invite): `{"user_id": "<existing-user-uuid>"}`.
@@ -192,7 +196,7 @@ RabbitMQ transport and operator workers are implemented; see [integrations.md](i
 for confirms, bounded outbox retry, quarantine, controlled replay and ordered local consumers.
 A real product handler and snapshot/reconciliation are not wired, and no public message-ingress
 or introspection endpoint is exposed. No new HTTP route was added for the broker; the current
-44 paths / 50 operations remain covered by Swagger. Local real-broker validation is pending CI.
+47 paths / 54 operations remain covered by Swagger. Local real-broker validation is pending CI.
 
 
 ## Product usage credits
@@ -215,3 +219,7 @@ Active membership is required, but no owner/staff role can see another recipient
 must be escaped by the frontend. Opt-out suppresses only future new activity keys, not mandatory
 administrative notices or already-delivered messages. Suppressed keys remain suppressed on retries.
 All responses/errors are no-store; writes require CSRF. Message content is not copied to Audit/Outbox.
+
+Registration is IP-rate-limited, requires CSRF and does not log in automatically. Service mapping
+GETs expose only the current user or owner-authorized organization. No public bind/rebind or
+remote-service provisioning API exists. Purchases still require manual IRR operator confirmation.

@@ -130,6 +130,10 @@ SPECTACULAR_SETTINGS = {
     },
     "TAGS": [
         {
+            "name": "Service identities",
+            "description": "Read-only central-side product identity mappings.",
+        },
+        {
             "name": "Notifications",
             "description": "Private organization inbox and recipient preferences.",
         },
@@ -174,3 +178,8 @@ INTEGRATIONS_CONSUMER_MAX_ATTEMPTS = 3
 INTEGRATIONS_CONSUMER_RETRY_SECONDS = 2
 
 DEFAULT_EXCEPTION_REPORTER_FILTER = "config.exceptions.PlatformExceptionReporterFilter"
+
+# Shared across workers through DB buckets. Enforce trusted REMOTE_ADDR at the proxy.
+ACCOUNTS_ONBOARDING_WINDOW_SECONDS = 3600
+ACCOUNTS_REGISTRATION_IP_LIMIT = 10
+ACCOUNTS_ORGANIZATION_USER_LIMIT = 20

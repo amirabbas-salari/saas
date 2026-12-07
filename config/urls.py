@@ -21,6 +21,10 @@ from apps.entitlements.api import (
     SeatDetailView,
     SeatListView,
 )
+from apps.integrations.identity_api import (
+    OrganizationServiceIdentityListView,
+    UserServiceIdentityListView,
+)
 from apps.notifications.api import (
     InboxDetailView,
     InboxListView,
@@ -131,6 +135,16 @@ urlpatterns = [
         org + "notifications/<uuid:delivery_id>/read/",
         NotificationReadView.as_view(),
         name="notification-read",
+    ),
+    path(
+        "api/v1/accounts/service-identities/",
+        UserServiceIdentityListView.as_view(),
+        name="user-service-identities",
+    ),
+    path(
+        org + "service-identities/",
+        OrganizationServiceIdentityListView.as_view(),
+        name="organization-service-identities",
     ),
     path(org + "audit/", AuditListView.as_view(), name="audit"),
     path(org + "audit/<uuid:entry_id>/", AuditDetailView.as_view(), name="audit-entry"),

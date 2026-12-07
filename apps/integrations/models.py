@@ -80,3 +80,50 @@ class DeadLetterReplay(models.Model):
     body_digest = models.CharField(max_length=64)
     queue = models.CharField(max_length=160)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class UserServiceIdentity(models.Model):
+    """Global user mapping per product; never an authorization or proof of remote existence."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT)
+    external_id = models.CharField(max_length=160)
+    bound_by = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="bound_service_users"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["product_id", "id"]
+        permissions = [
+            ("manage_service_identities", "Can bind verified external service identities")
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "product"], name="identity_user_product"),
+            models.UniqueConstraint(
+                fields=["product", "external_id"], name="identity_product_remote_user"
+            ),
+        ]
+
+
+class OrganizationServiceIdentity(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT)
+    external_id = models.CharField(max_length=160)
+    bound_by = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="bound_service_organizations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["product_id", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "product"], name="identity_org_product"
+            ),
+            models.UniqueConstraint(
+                fields=["product", "external_id"], name="identity_product_remote_org"
+            ),
+        ]

@@ -21,6 +21,7 @@ from .serializers import (
     OrganizationContextSerializer,
     PasswordChangeSerializer,
     ProfileUpdateSerializer,
+    RegistrationSerializer,
     SecurityEventSerializer,
     UserSerializer,
 )
@@ -237,3 +238,42 @@ class AccountOrganizationsView(ListAPIView):
         from apps.organizations.selectors import memberships_for
 
         return memberships_for(self.request.user)
+
+
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(sensitive_post_parameters("password", "password_confirm"), name="dispatch")
+class RegisterView(AccountView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    schema_errors = {
+        "post": {
+            409: "username_unavailable; usernames are public identifiers.",
+            429: "Registration IP budget exhausted; retry later.",
+        }
+    }
+
+    @extend_schema(
+        tags=["Accounts"],
+        summary="Register an active user",
+        description=(
+            "Public, CSRF-protected and DB IP-rate-limited including invalid attempts. "
+            "Username/password/password_confirm only. No privilege, email verification or SSO. "
+            "Uses Django username normalization and password policy. Creates an active ordinary "
+            "user and security event atomically. Does NOT log in: call login next. "
+            "No organization, subscription or remote service account is created."
+        ),
+        request=RegistrationSerializer,
+        responses={201: UserSerializer},
+        auth=[],
+    )
+    @sensitive_variables()
+    def post(self, request):
+        from .onboarding_limits import charge_attempt
+        from .services import register_user
+
+        charge_attempt(request=request, operation="registration")
+        serializer = RegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = register_user(**serializer.validated_data)
+        return Response(UserSerializer(user).data, status=201)

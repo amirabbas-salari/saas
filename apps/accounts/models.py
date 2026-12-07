@@ -35,6 +35,8 @@ class LoginBucket(models.Model):
 
 class SecurityEvent(models.Model):
     class Kind(models.TextChoices):
+        SERVICE_LINKED = "service_linked", "Service identity linked"
+        REGISTERED = "registered", "Registered"
         LOGIN = "login", "Login"
         LOGOUT = "logout", "Logout"
         PASSWORD_CHANGED = "password_changed", "Password changed"

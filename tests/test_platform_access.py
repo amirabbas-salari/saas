@@ -44,7 +44,7 @@ def test_no_membership_allows_only_account_and_onboarding(client, owner, feature
     assert response.status_code == 200 and response.data["count"] == 0
     assert client.get(reverse("organizations")).data["count"] == 0
     assert client.get(reverse("products")).status_code == 403
-    assert client.post(reverse("organizations"), {"name": "Self signup"}).status_code == 405
+    assert client.post(reverse("organizations"), {"name": "Self signup"}).status_code == 400
     assert not Organization.objects.exists()
 
 

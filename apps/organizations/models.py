@@ -94,3 +94,20 @@ class MembershipPermission(models.Model):
                 name="known_platform_permission",
             ),
         ]
+
+
+class OrganizationCreation(models.Model):
+    """Immutable self-service creation receipt; retries never mint duplicate tenants."""
+
+    organization = models.OneToOneField(Organization, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    idempotency_key = models.UUIDField()
+    name = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["actor", "idempotency_key"], name="org_self_creation_key"
+            )
+        ]

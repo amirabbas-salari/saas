@@ -1,5 +1,6 @@
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.views.decorators.debug import sensitive_variables
 from rest_framework.exceptions import PermissionDenied, Throttled
@@ -75,4 +76,45 @@ def revoke_all_sessions(*, actor):
     user.session_version += 1
     user.save(update_fields=["session_version"])
     SecurityEvent.objects.create(user=user, kind=SecurityEvent.Kind.SESSIONS_REVOKED)
+    return user
+
+
+@sensitive_variables("password", "password_confirm")
+@transaction.atomic
+def register_user(*, username, password, password_confirm):
+    from django.db import IntegrityError
+
+    User = get_user_model()
+    if (
+        not isinstance(username, str)
+        or not isinstance(password, str)
+        or not isinstance(password_confirm, str)
+        or not 1 <= len(password) <= 4096
+        or password != password_confirm
+    ):
+        raise DomainError("invalid_registration", "Invalid registration parameters.", 400)
+    username = User.normalize_username(username)
+    candidate = User(username=username)
+    # Validate only username: password is hashed only AFTER running password validators.
+    try:
+        User._meta.get_field("username").clean(username, candidate)
+        validate_password(password, user=candidate)
+    except ValidationError:
+        raise DomainError(
+            "invalid_registration", "Invalid username or password policy.", 400
+        ) from None
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=username,
+                password=password,
+                is_active=True,
+                is_staff=False,
+                is_superuser=False,
+            )
+    except IntegrityError:
+        if User.objects.filter(username=username).exists():
+            raise DomainError("username_unavailable", "Username is unavailable.", 409) from None
+        raise
+    SecurityEvent.objects.create(user=user, kind=SecurityEvent.Kind.REGISTERED)
     return user

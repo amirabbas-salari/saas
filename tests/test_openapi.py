@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 50
+        len(resolved) == 54
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -86,7 +86,7 @@ def test_session_and_csrf_security_matches_runtime(schema):
                 assert "403" in operation["responses"]
             if path.startswith("/health/") or path.endswith("/csrf/"):
                 assert not security
-            elif path.endswith("/login/"):
+            elif path.endswith(("/login/", "/register/")):
                 assert security == [{"csrfAuth": []}]
             elif path.endswith("/logout/"):
                 assert {"csrfAuth": []} in security
@@ -359,3 +359,14 @@ def test_notifications_swagger_has_no_public_creation_and_strict_preferences(sch
     props = schema["components"]["schemas"]["Inbox"]["properties"]
     assert not {"recipient_id", "idempotency_key", "organization_id"} & props.keys()
     assert "Plain text" in props["title"]["description"]
+
+
+def test_self_service_and_identity_schema(schema):
+    register = body_schema(schema, "/api/v1/accounts/register/", "post")
+    assert set(register["properties"]) == {"username", "password", "password_confirm"}
+    assert register["properties"]["password"]["writeOnly"]
+    assert register["properties"]["password_confirm"]["writeOnly"]
+    org = body_schema(schema, "/api/v1/organizations/", "post")
+    assert set(org["required"]) == {"name", "idempotency_key"}
+    assert "owner_id" not in org["properties"]
+    assert set(schema["paths"]["/api/v1/accounts/service-identities/"]) == {"get"}

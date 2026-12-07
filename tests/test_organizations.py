@@ -21,8 +21,8 @@ def test_create_org_and_owner_and_events(owner, platform_operator):
     assert OutboxEvent.objects.get(organization=org).aggregate_version == 1
 
 
-def test_public_organization_creation_is_disabled(client):
-    assert client.post(reverse("organizations"), {"name": "Acme"}).status_code == 405
+def test_organization_creation_requires_idempotency_key(client):
+    assert client.post(reverse("organizations"), {"name": "Acme"}).status_code == 400
     assert not Organization.objects.exists()
 
 
