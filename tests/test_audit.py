@@ -433,6 +433,7 @@ def test_no_audit_admin_registration_and_indexes_are_in_database():
 
 def test_every_current_action_has_a_safe_metadata_contract():
     assert set(METADATA_FIELDS) == {
+        "service_identity.organization_bound",
         "notification.created",
         "notification.read",
         "notification.preference_changed",

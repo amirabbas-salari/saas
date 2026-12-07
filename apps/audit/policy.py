@@ -51,6 +51,7 @@ def _timestamp(value):
 # Add a new action here with its small, typed metadata contract before adding its writer.
 # Fields are optional for compatibility with historic events that recorded less metadata.
 METADATA_FIELDS = {
+    "service_identity.organization_bound": {},
     "notification.created": {},
     "notification.read": {},
     "notification.preference_changed": {},

@@ -1,3 +1,6 @@
+from django.db import transaction
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers, status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -19,21 +22,59 @@ class OrganizationSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
 
+class OrganizationCreateSerializer(StrictSerializer):
+    name = serializers.CharField(max_length=160)
+    idempotency_key = serializers.UUIDField()
+
+
 @extend_schema_view(
     get=extend_schema(
         tags=["Organizations"],
         summary="List your organizations",
         description=(
-            "Only active memberships; paginated, 50 per page. Organization creation"
-            " is administrative-only; POST is not supported."
+            "Only your active memberships; paginated, 50 per page. Create your own "
+            "organization with POST."
         ),
     ),
 )
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
 class OrganizationListView(ListAPIView):
     serializer_class = OrganizationSerializer
 
     def get_queryset(self):
         return organizations_for(self.request.user)
+
+    schema_errors = {
+        "post": {
+            409: "organization_key_conflict",
+            429: "Organization creation attempt budget exhausted.",
+        }
+    }
+
+    @extend_schema(
+        tags=["Organizations"],
+        summary="Create my organization",
+        description=(
+            "Authenticated active user, no prior membership required. Server makes caller "
+            "the owner; owner_id/role are not accepted. Required UUID idempotency_key is scoped "
+            "to caller; exact retries return same tenant, changed name conflicts. No subscription "
+            "or seats created. Rate-limited per user, CSRF required. 201 also for "
+            "successful replay."
+        ),
+        request=OrganizationCreateSerializer,
+        responses={201: OrganizationSerializer},
+    )
+    def post(self, request):
+        from apps.accounts.onboarding_limits import charge_attempt
+
+        from .services import create_own_organization
+
+        charge_attempt(request=request, operation="organization")
+        serializer = OrganizationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        organization = create_own_organization(actor=request.user, **serializer.validated_data)
+        return Response(OrganizationSerializer(organization).data, status=201)
 
 
 @extend_schema_view(

@@ -228,3 +228,42 @@ def accept_invitation(*, actor, token):
         payload={"user_id": str(actor.id), "membership_id": str(membership.id)},
     )
     return membership
+
+
+@transaction.atomic
+def create_own_organization(*, actor, name, idempotency_key):
+    from uuid import UUID
+
+    from .models import OrganizationCreation
+
+    if not actor.is_authenticated:
+        raise PermissionDenied()
+    user = get_object_or_404(
+        get_user_model().objects.select_for_update(), pk=actor.pk, is_active=True
+    )
+    if (
+        not isinstance(name, str)
+        or not 1 <= len(name.strip()) <= 160
+        or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name)
+        or not isinstance(idempotency_key, UUID)
+    ):
+        raise DomainError("invalid_organization", "Name and UUID idempotency_key required.", 400)
+    name = name.strip()
+    receipt = (
+        OrganizationCreation.objects.select_related("organization")
+        .filter(actor=user, idempotency_key=idempotency_key)
+        .first()
+    )
+    if receipt:
+        if receipt.name != name:
+            raise DomainError("organization_key_conflict", "Creation key has different parameters.")
+        # Never restore membership or privileges on replay.
+        membership_for(user=user, organization_id=receipt.organization_id)
+        return receipt.organization
+    org = Organization.objects.create(name=name)
+    Membership.objects.create(organization=org, user=user, role=Membership.Role.OWNER)
+    OrganizationCreation.objects.create(
+        organization=org, actor=user, idempotency_key=idempotency_key, name=name
+    )
+    record_change(organization=org, actor=user, action="organization.created", target_id=org.pk)
+    return org

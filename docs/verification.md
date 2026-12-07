@@ -2,7 +2,31 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## Notifications داخل برنامه — آخرین اجرا
+## Onboarding و نگاشت هویت — آخرین اجرا
+
+- انتخاب جدید کاربر: ثبت‌نام username/password با فعال‌سازی فوری، ساخت سازمان توسط خود کاربر؛
+  نگاشت زیرسرویس فعلاً فقط در سمت مرکزی، بدون تغییر کد یا ادعای اتصال HiFlow.
+- SQLite: **۷۴۱ تست موفق، ۴۱ skip**؛ PostgreSQL واقعی موقت: **۷۷۸ تست موفق، ۴ skip**.
+- ثبت‌نام ordinary active بدون تزریق staff/id/email، NFKC/یکتایی نام، رمز و hash، CSRF واقعی،
+  budget پایدار ورودی نامعتبر و rollback حساب در شکست تاریخچه بررسی شد. ثبت‌نام login خودکار ندارد.
+- جریان واقعی session/CSRF از ثبت‌نام و login تا ساخت سازمان owner، انتخاب پلن، سفارش pending
+  و تأیید دستی اپراتور/ساخت grant موفق است؛ هیچ HiFlow ID ساختگی تولید نمی‌شود.
+- receipt ساخت سازمان، جداسازی key بین کاربران، تضاد پارامتر، عدم احیای عضویت در replay،
+  عدم تعیین owner توسط client و rollback org/membership/receipt/outbox آزموده شد.
+- نگاشت user/org برای هر product، یکتایی remote ID، تفکیک محصولات، ممنوعیت reassign، مجوز
+  مرکزی binding، عدم نشت لینک دیگران، no-store/read-only، خطای DB غیرمرتبط و rollback history تست شد.
+- چهار رقابت PostgreSQL: ثبت‌نام نام یکسان، ساخت سازمان با key تکراری، رقابت دو کاربر برای
+  یک remote ID و binding تکراری همان کاربر؛ همه موفق‌اند.
+- migration smoke جداگانه SQLite ایزوله از وضعیت قدیمی accounts0003/org0003/integrations0002
+  به آخرین: User، Organization و owner قبلی حفظ شدند؛ mapping یا receipt جعلی ساخته نشد.
+- Swagger **۴۷ مسیر / ۵۴ عملیات HTTP**؛ lint/format، dependency check، system check، نبود
+  migration جاافتاده و schema validate/fail-on-warn موفق‌اند. DB توسعه migrate نشده است.
+- پرداخت همچنان دستی ریالی، بدون درگاه/مالیات خودکار است. ایمیل تأییدشده، CAPTCHA، SSO،
+  ایجاد remote account و sync دوطرفه واقعی HiFlow ساخته نشده‌اند؛ به قرارداد سرویس نیاز دارند.
+- سه تست RabbitMQ واقعی همچنان skip هستند؛ skip چهارم PG guard مخصوص SQLite است.
+  موفقیت CI، Docker، مرورگر واقعی، بار production یا اجرای کد HiFlow ادعا نمی‌شود.
+
+## Notifications داخل برنامه — گزارش اجرای قبلی
 
 - تصمیم‌های کاربر: فقط in-app، فراخوان داخلی صریح، ترجیحات مستقل کاربر/سازمان.
 - SQLite: **۷۰۰ تست موفق، ۳۷ skip**؛ PostgreSQL واقعی موقت: **۷۳۳ تست موفق، ۴ skip**.
