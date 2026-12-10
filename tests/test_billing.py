@@ -25,7 +25,7 @@ from apps.billing.services import (
 )
 from apps.catalog.models import Feature, Product
 from apps.entitlements.models import FeatureGrant, SeatAssignment
-from apps.entitlements.services import assign_seat, can_use_feature, revoke_grant
+from apps.entitlements.services import organization_has_feature, revoke_grant
 from apps.integrations.models import OutboxEvent
 from apps.organizations.models import Membership
 from apps.organizations.services import create_organization
@@ -178,7 +178,7 @@ def test_disable_plan_preserves_existing_order_and_terms(
     assert pay(order, platform_operator).status == "paid"
 
 
-def test_payment_grants_all_plan_features_without_seats(
+def test_payment_grants_org_license_without_product_user_authorization(
     platform_operator, offer_params, feature, owner, org
 ):
     second = Feature.objects.create(product=feature.product, code="reports", name="Reports")
@@ -188,13 +188,19 @@ def test_payment_grants_all_plan_features_without_seats(
     order = create_order(
         actor=owner, organization_id=org.pk, offer_id=offer.pk, idempotency_key=uuid.uuid4()
     )
+    catalog_before = list(Feature.objects.order_by("pk").values())
     paid = pay(order, platform_operator)
     assert paid.status == "paid" and paid.period_end == next_month(paid.period_start)
     assert FeatureGrant.objects.count() == 2 and Subscription.objects.count() == 1
     assert all(grant.seat_limit == 5 for grant in FeatureGrant.objects.all())
+    assert list(Feature.objects.order_by("pk").values()) == catalog_before
+    from apps.integrations.models import ProductEntitlementSync
+
+    sync = ProductEntitlementSync.objects.get(organization=org, product=feature.product)
+    assert sync.revision == 2 and sync.applied_revision == 0  # Two features, one transaction.
     assert not SeatAssignment.objects.exists()
-    assert not can_use_feature(
-        user=owner, organization_id=org.pk, product_code="hiflow", feature_code="projects"
+    assert organization_has_feature(
+        organization_id=org.pk, product_code="hiflow", feature_code="projects"
     )
     assert ManualPayment.objects.get().confirmed_by_id == platform_operator.pk
 
@@ -275,10 +281,12 @@ def test_cancelled_order_cannot_pay(order, owner, platform_operator):
 
 
 @pytest.mark.parametrize("late", [False, True])
-def test_renewal_periods_and_preserved_seats(order, owner, platform_operator, org, offer, late):
+def test_renewal_periods_and_preserved_legacy_history(
+    order, owner, platform_operator, org, offer, late
+):
     first = pay(order, platform_operator)
     grant = FeatureGrant.objects.get()
-    assign_seat(actor=owner, organization_id=org.pk, grant_id=grant.pk, user_id=owner.pk)
+    SeatAssignment.objects.create(grant=grant, user=owner)
     second = create_order(
         actor=owner, organization_id=org.pk, offer_id=offer.pk, idempotency_key=uuid.uuid4()
     )

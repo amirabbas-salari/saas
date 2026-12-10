@@ -1,187 +1,104 @@
-# Entitlements — حق استفاده سازمان و صندلی اعضا
+# Entitlements — حق استفادهٔ تجاری سازمان
 
-## قرارداد این مرحله
+## مرز مسئولیت قطعی
 
-این اپ مرجع **حق استفاده تجاری** است، نه اثبات پرداخت و نه مجوز پروژه/تسک HiFlow.
-مسئولیت آن provisioning کنترل‌شده، محاسبه وضعیت زمانی، تخصیص/آزادسازی صندلی، ابطال فوری
-و خواندن وضعیت همان سازمان است. نه قیمت دارد، نه callback درگاه و نه تمدید فرضی.
+قابلیت مثل TaskManager و permissionهای آن ابتدا **در HiFlow/زیرسرویس** تعریف می‌شوند.
+Catalog فقط نمای فروش آن با نام، توضیح و `service_feature_id` واقعی است. خرید قابلیت را
+دوباره تعریف نمی‌کند؛ پس از تأیید پرداخت دستی اپراتور، حق استفادهٔ سازمان از قابلیت‌های پلن
+در `FeatureGrant` ثبت می‌شود و desired-state برای انتقال به محصول آماده می‌شود.
 
-```text
-هویت فعال + عضویت فعال در سازمان + grant فعال قابلیت + صندلی همان کاربر
-```
+تعیین کاربران مجاز، نقش‌ها، permissionهای قابلیت/منبع و اعمال ظرفیت خریداری‌شده، تماماً
+مسئولیت زیرسرویس است. owner/admin/product_manager پلتفرم هیچ مجوز ضمنی در HiFlow ندارند.
+مجوزهای عضویت، خرید، مدیریت سازمان و گزارش پلتفرم مستقل باقی می‌مانند.
 
-این چهار شرط لازم‌اند؛ محصول مستقل باید permission منابع خودش را هم بررسی کند.
-نقش owner/admin، عضویت یا دعوت، صندلی خودکار ایجاد نمی‌کند. سازمان خریدار/دارنده grant است.
+## مدل و زمان
 
-## مدل و وضعیت
+- هر `(organization, feature)` فعلاً یک grant دارد؛ چند grant هم‌زمان پشتیبانی نمی‌شود.
+- `starts_at <= now < ends_at` و عدم `revoked_at` یعنی حق استفادهٔ تجاری معتبر است.
+- status یکی از `scheduled`, `active`, `expired`, `revoked` است؛ ابطال بر زمان اولویت دارد.
+- ظرفیت HTTP با نام `licensed_user_limit` عرضه می‌شود؛ نام DB/آرگومان قدیمی `seat_limit`
+  برای مهاجرت ایمن و سازگاری ابزارهای مدیریتی حفظ شده، نه برای تخصیص کاربر در پلتفرم.
+- پایان حق استفاده داده محصول را حذف نمی‌کند. زیرسرویس باید زمان پایان انحصاری را خودش
+  اعمال کند؛ برای انقضا منتظر event ابطال نماند.
 
-- FeatureGrant: سازمان، Feature، reference سراسری یکتا، ظرفیت، شروع/پایان و زمان ابطال.
-- برای هر `(organization, feature)` فعلاً یک grant وجود دارد. تاریخچه چنددوره‌ای/جایگزینی
-  و تغییر ظرفیت API یا service ندارد؛ حتی grant منقضی/باطل‌شده با reference جدید جایگزین نمی‌شود.
-- SeatAssignment: grant + کاربر مرکزی؛ tenant فقط از grant مشتق می‌شود. هر کاربر در هر grant
-  فقط یک صندلی دارد. FKها با PROTECT از حذف مرجع استفاده‌شده جلوگیری می‌کنند.
-- معتبر بودن در لحظه محاسبه می‌شود؛ task شبانه یا cache مجوز نداریم.
+## API فقط‌خواندنی
 
-| status | قاعده |
-| --- | --- |
-| revoked | `revoked_at` مقدار دارد؛ بر تمام زمان‌ها مقدم است |
-| scheduled | هنوز به `starts_at` نرسیده‌ایم |
-| expired | زمان جاری برابر/بزرگ‌تر از `ends_at` است |
-| active | باطل نشده و `starts_at <= now < ends_at` |
+همه مسیرها زیر `/api/v1/organizations/{organization_id}/` هستند:
 
-شروع شامل لحظه مرزی و پایان غیرشامل است؛ همه ورودی‌های زمانی باید datetime آگاه از timezone باشند.
-در API، زمان‌ها ISO-8601 و بر اساس تنظیمات فعلی UTC هستند. وضعیت در همان درخواست محاسبه می‌شود.
+| مسیر | مجوز پلتفرم | معنی |
+| --- | --- | --- |
+| `grants/` | `entitlements.view` | فهرست همه grantها، صفحه‌بندی ۵۰تایی |
+| `grants/{grant_id}/` | `entitlements.view` | جزئیات با وضعیت محاسبه‌شده و ظرفیت تجاری |
+| `feature-access/{feature_id}/` | `sections.view` | فقط وضعیت تجاری سازمان، نه مجوز کاربر |
+| `sections/` | `sections.view` | محصولات دارای grant سازمان، بدون تخصیص فردی |
+| `entitlement-sync/` | فقط owner | revision مطلوب/اعمال‌شده و وضعیت نگاشت/همگام‌سازی |
 
-ظرفیت مصرف‌شده تعداد رکوردهای ذخیره‌شده SeatAssignment است. غیرفعال‌سازی عضویت از service
-سازمان، صندلی‌ها را آزاد می‌کند. غیرفعال بودن خود حساب فوراً دسترسی را قطع می‌کند، اما صرفاً
-غیرفعال‌سازی حساب با SQL صندلی را حذف نمی‌کند. ابطال/انقضای grant نیز صندلی‌های ذخیره‌شده را
-حفظ می‌کند؛ این رکوردها **مجوز استفاده نیستند** و مدیر می‌تواند آن‌ها را آزاد کند.
-
-## APIها — همه در Swagger
-
-پیشوند زیر را `ORG` می‌نامیم:
-`/api/v1/organizations/{organization_id}`
-
-| روش | مسیر پس از ORG | مجوز سازمانی | رفتار |
-| --- | --- | --- | --- |
-| GET | `/grants/` | seats.view | فهرست تمام grantها، حتی scheduled/expired/revoked؛ صفحه‌بندی ۵۰تایی |
-| GET | `/grants/{grant_id}/` | seats.view | جزئیات grant، status، seats_used و seats_available |
-| GET | `/grants/{grant_id}/seats/` | seats.view | فهرست صندلی‌ها، صفحه‌بندی ۵۰تایی |
-| PUT | `/grants/{grant_id}/seats/{user_id}/` | seats.manage | تخصیص صریح؛ بدون بدنه، پاسخ 200 برای بار اول/تکرار معتبر |
-| DELETE | `/grants/{grant_id}/seats/{user_id}/` | seats.manage | آزادسازی؛ بدون بدنه/پاسخ، 204 حتی اگر صندلی موجود نباشد |
-| GET | `/sections/` | sections.view | آرایه بدون pagination از محصول/قابلیت grantشده و وضعیت خود کاربر |
-| GET | `/feature-access/{feature_id}/` | sections.view | snapshot دسترسی تجاری خود کاربر به یک قابلیت |
-
-- نشست و عضویت فعال لازم‌اند؛ staff/superuser یا مجوز مرکزی هیچ bypass برای خواندن/تخصیص
-  صندلی در tenant ندارند. تغییرهای HTTP به CSRF نیاز دارند.
-- سازمان خارج از عضویت، grant متعلق به سازمان دیگر یا شناسه ناشناخته 404 می‌گیرد؛ عضو دارای
-  مجوز ناکافی 403. نبود نشست نیز با SessionAuthentication برابر 403 است.
-- فهرست‌ها قرارداد قبلی `{count,next,previous,results}` را حفظ کرده‌اند؛ صفحه نامعتبر 404.
-- فهرست grantها همان فیلدهای قبلی را دارد؛ فقط **جزئیات جدید** فیلدهای محاسباتی را اضافه می‌کند.
-  reference داخلی در هیچ‌یک از این خروجی‌ها افشا نمی‌شود.
-- `seats_used` همه تخصیص‌های ذخیره‌شده را می‌شمارد؛ `seats_available` برای grant غیرactive صفر
-  و در حالت active برابر `max(0, seat_limit - seats_used)` است. این عدد مشاهدهٔ لحظه‌ای است،
-  نه رزرو ظرفیت؛ تصمیم نهایی تخصیص زیر قفل گرفته می‌شود.
-- PUT کاربر هدف فعال و عضو فعال همین سازمان می‌خواهد؛ در غیر این صورت 404. grant غیرفعال
-  یا ظرفیت ناکافی 409 با `inactive_entitlement` / `seat_capacity_exceeded` است.
-- تکرار PUT پس از انقضا/ابطال دیگر موفق نیست؛ 409 می‌دهد، حتی اگر صندلی قدیمی موجود باشد.
-  DELETE در حالت منقضی/باطل هم برای مدیر مجاز کار می‌کند و رویداد تکراری نمی‌سازد.
-- تمام پاسخ‌های این اپ، حتی خطاهای مجوز، `no-store` هستند. هیچ fallback مثبت در قطعی DB نداریم.
-
-### بررسی دسترسی خود کاربر
-
-نمونه پاسخ `/feature-access/{feature_id}/`:
+نام قدیمی مسیر `feature-access` برای کاهش تغییر URL حفظ شده ولی قرارداد پاسخ عمداً تغییر کرده:
 
 ```json
 {
-  "feature_id": "a-valid-feature-uuid",
+  "feature_id": "platform-feature-uuid",
+  "service_feature_id": "actual-service-feature-id",
   "licensed": true,
-  "assigned": false,
-  "can_access": false,
-  "reason": "seat_required"
+  "product_authorization_required": true,
+  "reason": "active"
 }
 ```
 
-`reason` یکی از `unlicensed`, `scheduled`, `expired`, `revoked`, `seat_required`, `allowed`
-است. قابلیت موجود بدون grant برابر 200/unlicensed است؛ قابلیت ناشناخته 404. assigned فقط
-داشتن رکورد صندلی **خود caller** است و می‌تواند برای grant باطل‌شده true باشد؛ can_access
-تنها در حالت licensed و assigned با هم true می‌شود. پارامتر user_id برای جعل کاربر نداریم.
+`reason`: `unlicensed`, `scheduled`, `active`, `expired`, `revoked`.
+قابلیت موجود بدون grant برابر 200/unlicensed و ناشناخته 404 است. `licensed=true` نه اثبات
+مجوز کاربر است، نه اثبات اعمال در HiFlow. فیلدهای `assigned`, `can_access`, `seats_used`,
+`seats_available` حذف شده‌اند. reference داخلی در خروجی HTTP نیست.
 
-این API مخصوص نشست مرورگر و ناوبری فعلی است، **نه OIDC introspection یا قرارداد سرویس HiFlow**.
-نباید نتیجهٔ ذخیره‌شده آن را جای بررسی مجوز فعلی عملیات حساس، WebSocket یا permission منابع گذاشت.
-helper داخلی `can_use_feature` نیز هویت فعال را از DB بررسی می‌کند تا شیء User قدیمی پس از
-غیرفعال‌سازی حساب دسترسی ندهد؛ خطای DB به معنی عدم ارائه سرویس است، نه اجازه دسترسی.
+خواندن tenant دیگر یا عضو/هویت غیرفعال 404، عضو بدون مجوز لازم 403؛ staff/superuser bypass ندارد.
+پاسخ‌ها حتی خطاها `no-store` هستند. جزئیات Swagger برای همه مسیرها موجود است.
 
-## مدیریت مرکزی کنترل‌شده
+## نوشتن و پرداخت
 
-نوشتن grant از HTTP عمومی و Django Admin باز نیست. دو فرمان عملیاتی داریم:
+نوشتن عمومی grant یا API تأیید ساختگی نداریم. Billing پس از تأیید دستی معتبر، grantهای پلن و
+revisionهای sync را اتمیک ثبت می‌کند. سفارش pending هیچ حق استفاده‌ای ایجاد نمی‌کند. تمدید
+همان پلن از `extend_billing_grant` فقط بازه را تغییر می‌دهد؛ grant باطل‌شده زنده نمی‌شود.
+خرید/تمدید هرگز تعریف Feature یا permission/کاربر محصول نمی‌سازد.
+
+ابزارهای مدیریتی trusted همچنان موجودند و نیازمند staff فعال با
+`entitlements.manage_entitlements` هستند (مالک سازمان صرفاً به‌دلیل مالک بودن مجاز نیست):
 
 ```bash
-python manage.py migrate
-python manage.py provision_entitlement \
-  --operator central-admin \
-  --organization "$ORGANIZATION_ID" \
-  --feature "$FEATURE_ID" \
-  --reference "manual:unique-approval-reference" \
-  --seat-limit 5 \
-  --starts-at "2026-11-30T00:00:00Z" \
-  --ends-at "2026-12-30T00:00:00Z"
-
-python manage.py revoke_entitlement \
-  --operator central-admin \
-  --organization "$ORGANIZATION_ID" \
-  --grant "$GRANT_ID"
+python manage.py provision_entitlement --operator central-admin \
+  --organization "$ORGANIZATION_ID" --feature "$FEATURE_ID" \
+  --reference "manual:unique-approval" --seat-limit 5 \
+  --starts-at "2026-11-30T00:00:00Z" --ends-at "2026-12-30T00:00:00Z"
+python manage.py revoke_entitlement --operator central-admin \
+  --organization "$ORGANIZATION_ID" --grant "$GRANT_ID"
 ```
 
-شناسه‌ها را از خروجی API/عملیات داخلی واقعی بگیرید. زمان‌های مثال صرفاً نمونه‌اند؛ بازه مصوب را
-وارد کنید. فرمان ساخت/ابطال هیچ پولی تأیید نمی‌کند، refund نمی‌سازد و داده محصول را حذف نمی‌کند.
-فرمان‌ها production هم کار می‌کنند؛ دسترسی shell سرور باید محدود باشد. انتخاب username اپراتور
-در shell یک روش ورود امن در برابر صاحب shell نیست.
+شناسه‌ها واقعی و بازه/ظرفیت مصوب باشند. این فرمان‌ها تأیید پرداخت نیستند؛ shell مدیریتی باید
+محدود باشد. wrapperهای `provision_grant_as_operator` و `revoke_grant_as_operator` مجوز را
+می‌سنجند؛ writerهای سطح پایین trusted هستند و نباید به redirect/webhook تأییدنشده متصل شوند.
 
-هر دو عملیات نیازمند کاربر فعال `is_staff=True` با مجوز Django به نام
-`entitlements.manage_entitlements` هستند. superuser فعال واجد شرایط است؛ مالک/مدیر سازمان
-یا staff بدون این مجوز واجد شرایط نیست. اپراتور برای این عملیات مرکزی نیازی به عضویت tenant ندارد.
-مجوز `catalog.manage_catalog` این اختیار را نمی‌دهد و برعکس. demo bootstrap اکنون هر سه
-مجوز provisioning سازمان، مدیریت کاتالوگ و مدیریت entitlement را نیاز دارد؛ شکست مجوز همه
-داده‌های ساخته‌شده همان اجرای demo را rollback می‌کند.
+reference جهانی یکتا، غیرخالی، حداکثر ۱۶۰ نویسه و بدون کنترل/فاصله ابتدا/انتهاست.
+ظرفیت int واقعی ۱ تا ۲۱۴۷۴۸۳۶۴۷ و زمان‌ها timezone-aware با پایان بزرگ‌تر از شروع‌اند.
+replay یکسان هیچ تغییر/event/revision جدید نمی‌سازد؛ ورودی متفاوت `reference_conflict` و
+reference جدید برای grant موجود `grant_exists` است. تمدید از Billing سیاست مستقل دارد.
+رقابت reference جهانی در savepoint حل می‌شود و خطای نامرتبط DB پنهان نمی‌شود.
 
-نقاط ورود service برای اپراتور انسانی:
+تمام mutationهای grant، audit، outbox و افزایش sync revision یک تراکنش‌اند و از قفل
+Organization آغاز می‌شوند. صحت هم‌زمانی در PostgreSQL آزموده می‌شود، نه با قفل SQLite.
+رویدادهای قدیمی provisioning ممکن است هنوز کلید `seat_limit` داشته باشند؛ قرارداد authoritative
+جدید محصول snapshot با `licensed_user_limit` است، نه replay مجوزهای قدیمی seat.
 
-- `provision_grant_as_operator(actor=..., ...)`
-- `revoke_grant_as_operator(actor=..., organization_id=..., grant_id=...)`
+## بازنشستگی تخصیص مرکزی و مهاجرت
 
-`provision_grant` و `revoke_grant` سطح پایین **trusted internal** باقی مانده‌اند تا adapter
-داخلی آینده پس از تأیید واقعی billing استفاده کند. این دو را به ورودی کاربر، payment redirect
-یا webhook تأییدنشده متصل نکنید. وجود پارامتر actor اختیاری فقط برای audit است، نه مجوزدهی.
-مجوز اپراتور در wrapperها و مجوز مدیر صندلی در serviceهای صندلی بررسی می‌شود.
+- مسیرهای `grants/{grant}/seats/` و `.../seats/{user}/` حذف شده‌اند (404، نه موفقیت بی‌اثر).
+- helperهای قدیمی `assign_seat`, `release_seat`, `can_use_feature` خطای 410
+  `product_authorization_owned_by_service` می‌دهند تا caller قدیمی ناخواسته مجوز گسترده نگیرد.
+- `organization_has_feature` صرفاً predicate تجاری trusted است و جای authorization محصول نیست.
+- جدول `SeatAssignment` و تاریخچه قدیمی بدون حذف حفظ می‌شوند؛ نویسنده/خواننده فعال API ندارند.
+  تعلیق عضو دیگر این دادهٔ تاریخی را پاک نمی‌کند؛ overrideهای پلتفرم پاک می‌شوند.
+- migration، `seats.view` را با حفظ allow/deny به `entitlements.view` تبدیل می‌کند.
+  `seats.manage` تاریخی حفظ ولی از مجوزهای مؤثر/گزینه‌ها حذف و ورودی جدید آن رد می‌شود.
+- برای grantهای موجود sync pending ساخته می‌شود، نه applied و نه شناسه جعلی محصول.
 
-### اعتبارسنجی و replay
-
-- reference باید رشتهٔ غیرخالی حداکثر ۱۶۰ نویسه، بدون فاصله ابتدا/انتها و نویسه کنترلی باشد.
-  reference شناسه داخلی idempotency است؛ رمز یا اطلاعات پرداخت حساس را در آن قرار ندهید.
-- seat_limit باید **int واقعی، نه bool/float/string** و بین ۱ و ۲۱۴۷۴۸۳۶۴۷ باشد.
-- شروع و پایان باید datetime آگاه از timezone با پایان بزرگ‌تر از شروع باشند؛ فرمان برای
-  timezone مبهم، UUID خراب یا ورودی نامعتبر با CommandError/exit ناموفق خاتمه می‌یابد.
-- feature باید رکورد ذخیره‌شده واقعی باشد و سازمان/قابلیت مرجع باید وجود داشته باشند.
-- reference یکسان با تمام ورودی‌های یکسان همان grant را برمی‌گرداند؛ event/audit اضافه نمی‌شود.
-- reference یکسان با هر ورودی متفاوت: `reference_conflict` (409 در قرارداد خطای دامنه).
-- reference جدید برای همان سازمان/feature موجود: `grant_exists`؛ تمدید/جایگزینی حدس زده نمی‌شود.
-- replay پس از ابطال همان رکورد **باطل‌شده** را برمی‌گرداند؛ دسترسی را زنده نمی‌کند.
-- بازاجرای revoke زمان اولین ابطال را حفظ می‌کند و رویداد جدید نمی‌سازد. ابطال برگشت‌پذیر نیست.
-
-## تراکنش، رویداد و رقابت
-
-تمام writerهای grant/seat و تغییر عضویت از قفل Organization شروع می‌کنند؛ ظرفیت، تعلیق
-عضویت و ابطال در PostgreSQL سریالی می‌شوند. SQLite تضمین قفل سطری ندارد و فقط برای توسعه است.
-در PostgreSQL با isolation پیش‌فرض Django (READ COMMITTED):
-
-- provisioning هم‌زمان همان reference در همان tenant یک grant و یک رویداد می‌سازد.
-- دو reference متفاوت برای همان tenant/feature باعث یک موفقیت و یک grant_exists می‌شود.
-- reference جهانی است؛ رقابت **دو سازمان متفاوت** روی آن در savepoint حل می‌شود و بازنده
-  reference_conflict می‌گیرد، نه IntegrityError یا تراکنش خراب. خطای DB نامرتبط پنهان نمی‌شود.
-- در رقابت assign با revoke، تخصیص یا قبل از ابطال commit می‌شود یا با inactive_entitlement
-  رد می‌شود؛ پس از پایان هر دو، دسترسی به grant باطل‌شده ممکن نیست.
-
-تغییر دامنه، AuditEntry و OutboxEvent در یک تراکنش‌اند. actor اپراتور مرکزی در audit ثبت
-می‌شود؛ فراخوان trusted بدون actor همچنان actor تهی دارد. رویداد provisioning علاوه بر
-شناسه هدف، feature_id، seat_limit و زمان‌ها دارد؛ reference یا اطلاعات حساس منتشر نمی‌شود.
-این افزودن فیلدها additive است؛ شکل envelope/version قرارداد موجود تغییر نکرده است.
-شکست outbox تغییر grant/seat و audit را هم rollback می‌کند. تحویل خارجی outbox همچنان
-at-least-once است و broker واقعی در این مرحله اضافه نشده است.
-
-## اتصال Billing دستی
-
-Billing اکنون بعد از تأیید دستی اپراتور معتبر، grantهای پلن خریداری‌شده را اتمیک می‌سازد.
-تمدید همان پلن فقط برای grantهای متعلق به subscription از adapter داخلی extend_billing_grant
-انجام می‌شود؛ ظرفیت و feature تغییر نمی‌کنند و revoked زنده نمی‌شود. service provisioning
-دستی قبلی همچنان replacement را رد می‌کند. [قرارداد کامل Billing](billing.md) را ببینید.
-
-## خارج از دامنه / ادامه
-
-تمدید، افزایش/کاهش ظرفیت، چند grant هم‌زمان برای یک feature، grace period، refund،
-downgrade، انتقال صندلی بین قابلیت‌ها، رزرو قبل از دعوت، حذف داده و اتصال واقعی HiFlow
-سیاست جدا می‌خواهند. این مرحله چرخه مالی ساختگی یا API دورزدن پرداخت اضافه نمی‌کند.
-
-تست‌های این مرحله در `tests/test_entitlement_lifecycle.py` و
-`tests/test_entitlement_concurrency.py` و تست‌های قبلی در `tests/test_entitlements.py` و
-`tests/test_concurrency.py` هستند؛ اعتبارسنجی/پوشش Swagger نیز با کل مجموعه اجرا می‌شود.
+راهنمای rollout، قرارداد دقیق snapshot و الزامات بعدی HiFlow در
+[commercial-boundary.md](commercial-boundary.md) آمده است. در این تغییر هیچ کد/دیتابیس HiFlow
+دست‌کاری نشده و هیچ اتصال واقعی یا SSO پیاده‌سازی نشده است.

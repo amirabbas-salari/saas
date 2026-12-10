@@ -3,12 +3,13 @@
 هسته اولیه یک پلتفرم چندمحصولی و چندسازمانی با معماری **Modular Monolith**.
 این نسخه شروع پیاده‌سازی است، نه محصول کامل یا آماده production.
 
+- [مرز تجاری، قرارداد آیندهٔ HiFlow و مهاجرت](docs/commercial-boundary.md)
 - [معماری، فرض‌ها، محدودیت‌ها و مراحل بعد](docs/architecture.md)
 - [قرارداد API و رویدادها](docs/api.md)
 - [ماژول Accounts: API، امنیت و راهنمای استفاده](docs/accounts.md)
 - [عضویت دعوت‌محور، مجوزهای سازمانی و سکشن‌ها](docs/organization-access.md)
 - [Catalog: کاتالوگ، API و مدیریت مرکزی متادیتا](docs/catalog.md)
-- [Entitlements: حق استفاده، صندلی و عملیات مرکزی](docs/entitlements.md)
+- [Entitlements: حق استفادهٔ تجاری سازمان و عملیات مرکزی](docs/entitlements.md)
 - [Audit: تاریخچه سازمان، فیلترها و سیاست نگهداری](docs/audit.md)
 - [Integrations: RabbitMQ، worker، retry، قرنطینه و replay](docs/integrations.md)
 - [Billing: پلن ماهانه و پرداخت دستی ریالی](docs/billing.md)
@@ -22,13 +23,14 @@
 - Django 5.2 LTS + DRF، User سفارشی UUID، session و CSRF.
 - Accounts: API ورود/خروج، پروفایل، تغییر رمز، ابطال همه نشست‌ها، تاریخچه امنیتی و محدودیت ورود مشترک در DB.
 - عضویت چندسازمانی دعوت‌محور؛ نقش‌های آماده + مجوزهای جزئی مختص هر عضویت؛ محافظت از آخرین مالک.
-- ساخت سازمان فقط از مسیر مدیریتی مرکزی؛ API ساخت سازمان توسط کاربر عادی بسته است.
-- فهرست سازمان‌ها/مجوزهای حساب و سکشن‌های محصول با وضعیت دسترسی واقعی همان کاربر.
+- ثبت‌نام فعال username/password و ساخت سازمان توسط خود کاربر؛ provisioning مرکزی نیز مجاز است.
+- فهرست سازمان‌ها/مجوزهای پلتفرم و سکشن‌های محصول با وضعیت تجاری سازمان، نه permission کاربران محصول.
 - دعوت امن و یک‌بارمصرف **کاربران مرکزی موجود**؛ تحویل دستی توکن، بدون ایمیل فعلاً.
 - Catalog: فهرست/جزئیات محصول و قابلیت، مدیریت مرکزی idempotent با مجوز صریح و تاریخچه اتمیک.
-- Entitlements: provisioning/ابطال کنترل‌شده، وضعیت و ظرفیت grant، بررسی دسترسی خود کاربر و صندلی idempotent.
-- کنترل ظرفیت با قفل PostgreSQL؛ آزادسازی صندلی هنگام غیرفعال‌شدن عضویت.
-- گیت تجاری دسترسی (جدا از permission منابع HiFlow).
+- Catalog نمای فروش قابلیت تعریف‌شده در محصول: نام، توضیح و شناسهٔ ارتباط پایدار واقعی.
+- Entitlements: provisioning/ابطال/تمدید تجاری سازمان؛ ظرفیت خریداری‌شده را محصول اعمال می‌کند.
+- بازنشستگی API تخصیص فردی مرکزی با حفظ داده‌های legacy؛ کاربران/نقش‌ها/permissionهای محصول در خود محصول.
+- desired-state نسخه‌دار و پیگیری sync؛ بدون آداپتور واقعی HiFlow، وضعیت applied ادعا نمی‌شود.
 - Audit سازمانی فیلترپذیر و جزئیات فقط‌خواندنی، متادیتای allowlistشده و ثبت اتمیک با Outbox.
 - adapter RabbitMQ با confirm، worker انتشار/مصرف، retry محدود، قرنطینه و replay اپراتوری.
 - Inbox/checkpoint برای dedupe و کنترل ترتیب DB؛ consumer بدون handler واقعی شروع نمی‌شود.
@@ -53,14 +55,15 @@ docker compose up --build
 # در ترمینال دیگر؛ یک اپراتور مرکزی بسازید (مثلاً با username=central-admin):
 docker compose exec web python manage.py createsuperuser
 # برای داده نمایشی؛ رمز حساب‌های demo به‌صورت تعاملی پرسیده می‌شود:
-docker compose exec web python manage.py bootstrap_demo --operator central-admin
+docker compose exec web python manage.py bootstrap_demo --operator central-admin --service-feature-id "$HIFLOW_PROJECTS_FEATURE_ID"
 ```
 
-Swagger: `http://localhost:8000/api/v1/docs/` (پس از ورود).
-Schema: `http://localhost:8000/api/v1/schema/` (نیازمند نشست).
+Swagger: `http://localhost:8000/api/docs/` (بدون نیاز به ورود).
+Schema: `http://localhost:8000/api/v1/schema/` (بدون نیاز به ورود).
 API: `http://localhost:8000/api/v1/organizations/`.
 ورود با حساب demo: `http://localhost:8000/api-auth/login/`.
 برای مدیریت متادیتا توسط اپراتور مرکزی، [فرمان sync_catalog](docs/catalog.md#مدیریت-مرکزی-از-فرمان-عملیاتی) موجود است.
+برای ایجاد projection نمایشی نیز `HIFLOW_PROJECTS_FEATURE_ID` را از شناسهٔ واقعی قابلیت محصول تنظیم کنید؛ مقدار ساختگی پیش‌فرض نداریم.
 کاربر demo دسترسی ادمین ندارد. برای POST/PUT/PATCH/DELETE از session + CSRF استفاده کنید؛
 نشست ایجادشده از صفحه ورود قابل استفاده در frontend هم‌مبدأ است.
 Compose فقط برای توسعه است و PostgreSQL را روی میزبان publish نمی‌کند.
@@ -88,21 +91,21 @@ pip install -r requirements.txt
 cp .env.example .env
 python manage.py migrate
 python manage.py createsuperuser  # مثال: central-admin
-python manage.py bootstrap_demo --operator central-admin
+python manage.py bootstrap_demo --operator central-admin --service-feature-id "$HIFLOW_PROJECTS_FEATURE_ID"
 python manage.py runserver 0.0.0.0:8000
 ```
 
 ### استفاده از Swagger
 
-آدرس `/api/v1/docs/` را روی همان دامنه و پورت برنامه باز کنید؛ اگر وارد نشده باشید،
-به فرم `/api-auth/login/` می‌روید و پس از ورود به Swagger برمی‌گردید.
+آدرس `/api/docs/` را روی همان دامنه و پورت برنامه باز کنید؛ مشاهدهٔ Swagger و schema
+بدون ورود آزاد است. فقط اجرای APIهای محافظت‌شده نیازمند نشست و مجوز مربوطه است.
 برای ساخت حساب محلی از `createsuperuser` بالا استفاده کنید؛ برای دیدن داده سازمانی،
 `bootstrap_demo` را اجرا و با کاربر demo وارد شوید. superuser به‌تنهایی مجوز سازمان ندارد.
 
 در Swagger، **Try it out → Execute** از نشست مرورگر استفاده می‌کند و CSRF را برای
 درخواست‌های تغییردهنده خودکار از کوکی جاری می‌خواند، حتی بعد از چرخش توکن هنگام login.
 نیازی به چسباندن session cookie یا Bearer token در **Authorize** نیست. logout و revoke-all
-نشست مستندات را هم می‌بندند؛ دوباره وارد شوید و صفحه را تازه کنید.
+دسترسی نشست به APIهای محافظت‌شده را می‌بندند، اما مستندات همچنان قابل مشاهده‌اند.
 فایل‌های Swagger از خود برنامه و بدون CDN هستند؛ تنظیمات production به سرویس static
 نیاز دارد (جزئیات در [راهنمای API](docs/api.md#swagger-ui)).
 هر API جدید باید schema کامل داشته باشد؛ تست پوشش مسیرها و اعتبارسنجی CI این قرارداد را کنترل می‌کنند.
@@ -169,7 +172,7 @@ docker compose exec -e TEST_POSTGRES=1 web pytest -q
 
 CI همین تست‌ها، migration و اعتبارسنجی schema را روی PostgreSQL 16 اجرا می‌کند.
 تست‌ها شامل tenant isolation، نقش‌ها، دعوت منقضی/تکراری، اتمیک بودن outbox/audit،
-ظرفیت صندلی، CSRF، retry، dedupe و رقابت واقعی برای آخرین صندلی/مالک هستند.
+ظرفیت تجاری، CSRF، retry، dedupe، حفظ آخرین مالک و رقابت revision/ack/ابطال هستند.
 `requirements.txt` قفل وابستگی‌هاست؛ هنگام ارتقا، `requirements.in` را هم حفظ و CI را اجرا کنید.
 
 ## استقرار

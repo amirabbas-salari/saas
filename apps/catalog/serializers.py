@@ -6,7 +6,7 @@ from .models import Feature, Product
 class FeatureSerializer(serializers.ModelSerializer):
     class Meta:
         model = Feature
-        fields = ["id", "code", "name"]
+        fields = ["id", "code", "name", "description", "service_feature_id"]
         read_only_fields = fields
 
 

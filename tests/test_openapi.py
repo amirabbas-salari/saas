@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 pytestmark = pytest.mark.django_db
 
 # Only infrastructure for serving documentation is excluded; no business API exceptions.
-DOC_PATHS = {"/api/v1/schema/", "/api/v1/docs/"}
+DOC_PATHS = {"/api/v1/schema/", "/api/docs/"}
 METHODS = {"get", "post", "put", "patch", "delete"}
 
 
@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 54
+        len(resolved) == 52
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -165,21 +165,17 @@ def test_domain_errors_and_health_responses(schema):
     assert "Retry-After" in paths["/api/v1/accounts/login/"]["post"]["responses"]["429"]["headers"]
     assert "text/html" in paths["/api/v1/accounts/login/"]["post"]["responses"]["403"]["content"]
     assert "404" in paths["/api/v1/invitations/accept/"]["post"]["responses"]
-    assert (
-        "409"
-        in paths["/api/v1/organizations/{organization_id}/grants/{grant_id}/seats/{user_id}/"][
-            "put"
-        ]["responses"]
-    )
+    assert not any("/seats/" in path for path in paths)
     assert "503" in paths["/health/ready/"]["get"]["responses"]
 
 
-def test_swagger_redirects_anonymous_and_renders_for_real_session(owner):
+@pytest.mark.parametrize("authenticated", [False, True])
+def test_swagger_and_schema_are_public(owner, authenticated):
     browser = APIClient(enforce_csrf_checks=True)
-    response = browser.get(reverse("swagger-ui"))
-    assert response.status_code == 302
-    assert response.url == "/api-auth/login/?next=/api/v1/docs/"
-    browser.force_login(owner)
+    if authenticated:
+        browser.force_login(owner)
+    assert reverse("swagger-ui") == "/api/docs/"
+    assert browser.get("/api/v1/docs/").status_code == 404
     response = browser.get(reverse("swagger-ui"))
     assert response.status_code == 200
     html = response.content.decode()
@@ -198,8 +194,8 @@ def test_swagger_redirects_anonymous_and_renders_for_real_session(owner):
 
 def test_swagger_session_csrf_rotation_and_logout(owner):
     browser = APIClient(enforce_csrf_checks=True)
-    browser.force_login(owner)
     assert browser.get(reverse("swagger-ui")).status_code == 200
+    assert browser.get("/api/v1/accounts/me/").status_code == 403
     old_token = browser.cookies["csrftoken"].value
     response = browser.post(
         "/api/v1/accounts/login/",
@@ -223,8 +219,10 @@ def test_swagger_session_csrf_rotation_and_logout(owner):
         == 200
     )
     assert browser.post("/api/v1/accounts/logout/", HTTP_X_CSRFTOKEN=new_token).status_code == 204
-    assert browser.get(reverse("schema")).status_code == 403
-    assert browser.get(reverse("swagger-ui")).status_code == 302
+    assert browser.get(reverse("schema")).status_code == 200
+    assert browser.get(reverse("swagger-ui")).status_code == 200
+    assert browser.get("/api/v1/accounts/me/").status_code == 403
+    assert browser.get("/api/v1/organizations/").status_code == 403
 
 
 def test_public_health_readiness_failure():
@@ -265,7 +263,7 @@ bundle.presets = { apis: {} };
 const context = {
   URL, SwaggerUIBundle: bundle,
   window: { location: {
-    href: 'https://preview.example/api/v1/docs/', origin: 'https://preview.example'
+    href: 'https://preview.example/api/docs/', origin: 'https://preview.example'
   } },
   document: { cookie: 'other=one; csrftoken=before' },
 };

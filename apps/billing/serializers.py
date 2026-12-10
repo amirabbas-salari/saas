@@ -6,6 +6,11 @@ from .models import Offer, Order, Subscription
 
 
 class OfferSerializer(serializers.ModelSerializer):
+    licensed_user_limit = serializers.IntegerField(
+        source="seat_limit",
+        read_only=True,
+        help_text="Commercial capacity enforced inside product; not a platform user permission.",
+    )
     feature_ids = serializers.PrimaryKeyRelatedField(source="features", many=True, read_only=True)
     currency = serializers.SerializerMethodField()
     interval = serializers.SerializerMethodField()
@@ -20,7 +25,7 @@ class OfferSerializer(serializers.ModelSerializer):
             "amount_irr",
             "currency",
             "interval",
-            "seat_limit",
+            "licensed_user_limit",
             "feature_ids",
         ]
         read_only_fields = fields

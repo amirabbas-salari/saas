@@ -30,7 +30,9 @@ def manifest():
             {
                 "code": "hiflow",
                 "name": "HiFlow",
-                "features": [{"code": "projects", "name": "Projects"}],
+                "features": [
+                    {"code": "projects", "name": "Projects", "service_feature_id": "hf.projects"}
+                ],
             }
         ]
     }
@@ -56,6 +58,8 @@ def test_read_contracts(client, org, feature):
                 "id": str(feature.pk),
                 "code": "projects",
                 "name": "Projects",
+                "description": "",
+                "service_feature_id": None,
             }
         ],
     }
@@ -169,7 +173,7 @@ def test_catalog_sync_creates_once_and_records_history(platform_operator, manife
     assert manifest == original
     change = CatalogChange.objects.get(pk=result.change_id)
     assert change.actor == platform_operator
-    assert [item["kind"] for item in change.changes] == ["product", "feature"]
+    assert [item["kind"] for item in change.changes] == ["product", "feature", "feature_metadata"]
     assert all(item["before"] is None for item in change.changes)
     assert change.changes[0]["after"] == {"name": "HiFlow"}
     repeat = synchronize_catalog(actor=platform_operator, manifest=manifest)
@@ -434,6 +438,11 @@ def test_demo_bootstrap_rolls_back_without_catalog_permission(owner, monkeypatch
         lambda prompt: "demo-password-12345",
     )
     with pytest.raises(CommandError, match="catalog.manage_catalog"):
-        call_command("bootstrap_demo", operator=owner.username, stdout=StringIO())
+        call_command(
+            "bootstrap_demo",
+            operator=owner.username,
+            service_feature_id="test.projects",
+            stdout=StringIO(),
+        )
     assert not get_user_model().objects.filter(username__startswith="demo-owner").exists()
     assert not Organization.objects.exists() and not Product.objects.exists()

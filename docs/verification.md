@@ -2,7 +2,53 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## Onboarding و نگاشت هویت — آخرین اجرا
+## دسترسی عمومی Swagger — آخرین تغییر
+
+- UI در `/api/docs/` و OpenAPI در `/api/v1/schema/` بدون نشست 200 می‌دهند؛ redirect ورود حذف شد.
+- هر دو همچنان no-store؛ کوکی CSRF عمومی برای اجرای login از Swagger حفظ شد.
+- APIهای محافظت‌شده، permissionهای سازمان و CSRF تغییری نکردند؛ گردش واقعی از مشاهدهٔ ناشناس
+  به login، چرخش CSRF، عملیات مجاز و logout تست شد. پس از logout مستندات 200 ولی API خصوصی 403 است.
+- کل مجموعه SQLite: **۷۶۵ موفق، ۴۳ skip**؛ ۱۶ تست OpenAPI، lint/format و اعتبارسنجی schema موفق.
+  تست PostgreSQL مجدد برای این تغییر اجرا نشده؛ گزارش PostgreSQL زیر مربوط به تغییر مرزبندی قبلی است.
+
+## مرز تجاری و مجوزهای محصول — آخرین اجرا
+
+این بخش وضعیت فعلی را ثبت می‌کند؛ اعداد و ادعاهای seat در بخش‌های بعد، گزارش تاریخی
+نسخه‌های قبلی‌اند و قرارداد فعلی نیستند. مرجع: [ADR و rollout](commercial-boundary.md).
+
+- SQLite: **۷۶۴ موفق، ۴۳ skip**؛ PostgreSQL واقعی موقت: **۸۰۳ موفق، ۴ skip**.
+  ۴ skip در PostgreSQL: guard مخصوص SQLite و ۳ تست نیازمند RabbitMQ زنده؛ هیچ تست
+  مجوز قدیمی صرفاً برای سبزشدن skip نشده، قراردادهای آن‌ها به مرزبندی جدید بازنویسی شده‌اند.
+- Catalog: نمایش description/شناسهٔ واقعی، الزام ID برای projection جدید، immutable binding،
+  replay بدون history اضافی، duplicate mapping و rollback کل manifest، رد permissionهای محصول.
+- تأیید پرداخت چندقابلیتی: همان رکوردهای Catalog حفظ، grantهای سازمان ساخته، ظرفیت مصوب حفظ،
+  هیچ کاربر/permission/seat ایجاد نشده و applied_revision همچنان صفر است. تمدید snapshot و
+  revision را تغییر می‌دهد، نه authorization کاربران را.
+- APIهای seat حذف، helperهای قدیمی 410 و fail-closed؛ seats.view با حفظ deny/allow مهاجرت،
+  seats.manage تاریخی بی‌اثر و در ورودی جدید رد؛ overrideها و نقش‌های پلتفرم مستقل باقی‌اند.
+- snapshot کامل deterministic، نگاشت مفقود fail-closed، revoked و زمان پایان صریح، export بدون
+  ack، ack فقط exact exported current revision/digest، replay ack بدون تغییر زمان، reject
+  stale/future/malformed ack، rollback grant/audit/outbox در شکست sync تست شدند.
+- وضعیت‌های blocked_mapping/pending/acknowledged، مالک‌بودن برای خواندن sync، no-store،
+  ممنوعیت POST/ack عمومی و عدم bypass اپراتور بررسی شدند. bootstrap_demo نیز شناسهٔ remote
+  اختراع نمی‌کند؛ برای projection جدید شناسهٔ واقعی صریح می‌خواهد.
+- رقابت PostgreSQL revoke/ack و دو revoke، علاوه بر رقابت‌های provision/reference و Billing،
+  اجرا شدند؛ نسخهٔ جدید با ack نسخهٔ قدیمی applied نمی‌شود و ابطال تکراری revision اضافه نمی‌سازد.
+- migration smoke خودکار در SQLite ایزوله با دادهٔ واقعی pre-boundary: User/org/grant/legacy seat
+  و allow/deny حفظ؛ mapping ساختگی ایجاد نشد؛ sync موجود pending با revision=1/applied=0؛
+  عقب‌گرد rename مجوز نیز بدون نقض constraint آزموده شد. تست در
+  `tests/test_commercial_migrations.py` قابل تکرار است. تست کامل PostgreSQL همه migrationها را
+  از ابتدا اجرا می‌کند. DB توسعهٔ فعلی با migrate دست‌کاری نشد.
+- Swagger با `spectacular --validate --fail-on-warn`: **۴۶ مسیر / ۵۲ عملیات**؛ enum وضعیت sync
+  و قرارداد commercial جدید مستندند؛ پوشش مستقل URL/method، session/CSRF همچنان موفق است.
+- `ruff check .` و `ruff format --check .` (۱۶۷ فایل)، `manage.py check`، نبود migration drift،
+  `pip check` و `git diff --check`: موفق.
+- `pgserver` فقط ابزار محلی موقت آزمایش بود، dependency برنامه نیست؛ سرور موقت پاک شد.
+- HiFlow، consumer/adapter واقعی، transport/auth service-to-service، SSO، reconciliation و تست
+  واقعی RabbitMQ در این مرحله پیاده/اجرا نشده‌اند؛ publish confirm معادل فعال‌شدن محصول نیست.
+  CI، Docker، آزمون بار/مرورگر و استقرار production از این نتایج استنتاج نمی‌شوند.
+
+## Onboarding و نگاشت هویت — گزارش نسخهٔ قبلی
 
 - انتخاب جدید کاربر: ثبت‌نام username/password با فعال‌سازی فوری، ساخت سازمان توسط خود کاربر؛
   نگاشت زیرسرویس فعلاً فقط در سمت مرکزی، بدون تغییر کد یا ادعای اتصال HiFlow.

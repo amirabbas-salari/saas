@@ -31,8 +31,16 @@ def parallel_sync(actor_id, manifests):
 def test_concurrent_initial_sync_is_idempotent(platform_operator):
     if connection.vendor != "postgresql":
         pytest.skip("catalog writer serialization requires PostgreSQL")
-    product_a = {"code": "a", "name": "A", "features": [{"code": "f", "name": "F"}]}
-    product_b = {"code": "b", "name": "B", "features": [{"code": "f", "name": "F"}]}
+    product_a = {
+        "code": "a",
+        "name": "A",
+        "features": [{"code": "f", "name": "F", "service_feature_id": "hf.f"}],
+    }
+    product_b = {
+        "code": "b",
+        "name": "B",
+        "features": [{"code": "f", "name": "F", "service_feature_id": "hf.f"}],
+    }
     results = parallel_sync(
         platform_operator.pk,
         [
@@ -56,7 +64,7 @@ def test_concurrent_renames_keep_a_consistent_audit_chain(platform_operator):
                 {
                     "code": "a",
                     "name": "Original",
-                    "features": [{"code": "f", "name": "Original"}],
+                    "features": [{"code": "f", "name": "Original", "service_feature_id": "hf.f"}],
                 }
             ]
         },
@@ -65,7 +73,15 @@ def test_concurrent_renames_keep_a_consistent_audit_chain(platform_operator):
     results = parallel_sync(
         platform_operator.pk,
         [
-            {"products": [{"code": "a", "name": name, "features": [{"code": "f", "name": name}]}]}
+            {
+                "products": [
+                    {
+                        "code": "a",
+                        "name": name,
+                        "features": [{"code": "f", "name": name, "service_feature_id": "hf.f"}],
+                    }
+                ]
+            }
             for name in ["First", "Second"]
         ],
     )

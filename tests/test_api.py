@@ -29,6 +29,7 @@ def test_schema_generated(client):
     assert "/api/v1/organizations/" in response.data["paths"]
 
 
-def test_schema_requires_authentication(client):
+def test_schema_is_public_without_exposing_protected_apis(client):
     client.force_authenticate(None)
-    assert client.get(reverse("schema")).status_code == 403
+    assert client.get(reverse("schema")).status_code == 200
+    assert client.get(reverse("me")).status_code == 403

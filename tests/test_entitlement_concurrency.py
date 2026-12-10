@@ -11,7 +11,6 @@ from django.utils import timezone
 from apps.entitlements.models import FeatureGrant
 from apps.entitlements.services import (
     assign_seat,
-    can_use_feature,
     provision_grant,
     revoke_grant,
 )
@@ -104,7 +103,7 @@ def test_same_tenant_concurrent_provision_is_serialized(org, feature, same_refer
     assert OutboxEvent.objects.filter(event_type="entitlement.provisioned").count() == 1
 
 
-def test_revocation_and_assignment_share_lock_and_final_access_is_denied(owner, org, grant):
+def test_revocation_succeeds_while_retired_assignment_is_rejected(owner, org, grant):
     require_postgres()
 
     def assign():
@@ -119,16 +118,5 @@ def test_revocation_and_assignment_share_lock_and_final_access_is_denied(owner, 
     )
     grant.refresh_from_db()
     assert grant.revoked_at is not None
-    assert not can_use_feature(
-        user=owner, organization_id=org.pk, product_code="hiflow", feature_code="projects"
-    )
-    if results[0] == "inactive_entitlement":
-        assert not OutboxEvent.objects.filter(event_type="seat.assigned").exists()
-    else:
-        assert results[0].grant_id == grant.pk
-        events = list(
-            OutboxEvent.objects.filter(event_type__in=["seat.assigned", "entitlement.revoked"])
-            .order_by("aggregate_version")
-            .values_list("event_type", flat=True)
-        )
-        assert events == ["seat.assigned", "entitlement.revoked"]
+    assert results[0] == "product_authorization_owned_by_service"
+    assert not OutboxEvent.objects.filter(event_type="seat.assigned").exists()

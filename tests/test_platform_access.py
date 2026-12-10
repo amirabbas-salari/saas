@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from apps.entitlements.models import FeatureGrant, SeatAssignment
-from apps.entitlements.services import assign_seat, can_use_feature, provision_grant
+from apps.entitlements.services import assign_seat, provision_grant
 from apps.integrations.models import OutboxEvent
 from apps.organizations.models import Membership, MembershipPermission, Organization
 from apps.organizations.policy import ALL_PERMISSIONS, ROLE_PERMISSIONS
@@ -114,8 +114,7 @@ def test_role_presets_are_enforced_on_existing_read_routes(
     routes = [
         (reverse("memberships", args=[org.id]), "members.view"),
         (reverse("audit", args=[org.id]), "audit.view"),
-        (reverse("grants", args=[org.id]), "seats.view"),
-        (reverse("seats", args=[org.id, grant.id]), "seats.view"),
+        (reverse("grants", args=[org.id]), "entitlements.view"),
         (reverse("sections", args=[org.id]), "sections.view"),
         (reverse("access-options", args=[org.id]), "access.manage"),
     ]
@@ -182,7 +181,7 @@ def test_access_replacement_is_idempotent_and_unknown_fields_rejected(
     assert client.put(url, {**data, "is_superuser": True}, format="json").status_code == 400
 
 
-@pytest.mark.parametrize("overrides", [{"unknown": True}, {"seats.manage": "nonsense"}, []])
+@pytest.mark.parametrize("overrides", [{"unknown": True}, {"members.manage": "nonsense"}, []])
 def test_invalid_override_payload_rejected_without_changes(client, org, membership, overrides):
     response = client.put(
         reverse("membership-access", args=[org.id, membership.id]),
@@ -212,10 +211,10 @@ def test_delegated_manager_cannot_self_escalate_promote_owner_or_grant_unheld_pe
     target = Membership.objects.create(organization=org, user=outsider)
     set_access(owner, org, membership, overrides={"access.manage": True, "audit.view": True})
     for target_id, role, overrides in [
-        (membership.id, "member", {"access.manage": True, "seats.manage": True}),
+        (membership.id, "member", {"access.manage": True, "members.manage": True}),
         (target.id, "owner", {}),
         (target.id, "admin", {}),
-        (target.id, "member", {"seats.manage": True}),
+        (target.id, "member", {"members.manage": True}),
     ]:
         with pytest.raises(PermissionDenied):
             set_membership_access(
@@ -257,15 +256,15 @@ def test_inviter_can_invite_but_not_assign_seats(owner, org, member, membership,
     set_access(owner, org, membership, role="member_manager")
     _, token = invite_existing_user(actor=member, organization_id=org.id, user_id=outsider.id)
     assert accept_invitation(actor=outsider, token=token).role == "member"
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(DomainError):
         assign_seat(actor=member, organization_id=org.id, grant_id=grant.id, user_id=outsider.id)
 
 
-def test_suspend_clears_overrides_and_seats_reactivation_requires_fresh_invitation(
+def test_suspend_clears_platform_overrides_preserves_history_and_requires_fresh_invitation(
     owner, org, member, membership, grant
 ):
     set_access(owner, org, membership, overrides={"audit.view": True})
-    assign_seat(actor=owner, organization_id=org.id, grant_id=grant.id, user_id=member.id)
+    SeatAssignment.objects.create(grant=grant, user=member)
     change_membership(
         actor=owner,
         organization_id=org.id,
@@ -274,7 +273,7 @@ def test_suspend_clears_overrides_and_seats_reactivation_requires_fresh_invitati
         is_active=False,
     )
     assert not MembershipPermission.objects.exists()
-    assert not SeatAssignment.objects.exists()
+    assert SeatAssignment.objects.count() == 1
     with pytest.raises(DomainError) as exc:
         change_membership(
             actor=owner,
@@ -287,7 +286,7 @@ def test_suspend_clears_overrides_and_seats_reactivation_requires_fresh_invitati
     _, token = invite_existing_user(actor=owner, organization_id=org.id, user_id=member.id)
     accepted = accept_invitation(actor=member, token=token)
     assert effective_permissions(accepted) == {"sections.view"}
-    assert not SeatAssignment.objects.exists()
+    assert SeatAssignment.objects.count() == 1
 
 
 def test_cross_org_access_edit_is_404(client, owner, org, outsider, platform_operator):
@@ -325,57 +324,50 @@ def test_unknown_and_duplicate_permission_rows_rejected_by_database(membership):
         )
 
 
-def test_organization_sections_are_licensed_products_not_automatic_user_access(
-    client, owner, org, grant, feature
-):
-    from apps.catalog.models import Product
-
-    Product.objects.create(code="unlicensed", name="Not installed")
-    response = client.get(reverse("sections", args=[org.id]))
-    assert response.status_code == 200
-    assert len(response.data) == 1 and response.data[0]["code"] == "hiflow"
-    assert response.data[0]["can_access"] is False  # Owner still needs a seat.
-    assert response.data[0]["features"][0]["licensed"] is True
-    assign_seat(actor=owner, organization_id=org.id, grant_id=grant.id, user_id=owner.id)
-    assert client.get(reverse("sections", args=[org.id])).data[0]["can_access"] is True
-    FeatureGrant.objects.filter(pk=grant.id).update(revoked_at=timezone.now())
-    assert client.get(reverse("sections", args=[org.id])).data[0]["can_access"] is False
-    assert not can_use_feature(
-        user=owner, organization_id=org.id, product_code="hiflow", feature_code="projects"
-    )
+def test_sections_report_organization_license_not_individual_access(client, org, grant):
+    section = client.get(reverse("sections", args=[org.pk])).data[0]
+    assert section["licensed"] is True and section["product_authorization_required"] is True
+    assert "can_access" not in section
+    FeatureGrant.objects.filter(pk=grant.pk).update(revoked_at=timezone.now())
+    assert client.get(reverse("sections", args=[org.pk])).data[0]["licensed"] is False
 
 
-def test_product_manager_can_allocate_but_does_not_gain_product_access(
+def test_product_manager_can_read_licenses_but_cannot_allocate_users(
     client, owner, org, member, membership, grant
 ):
     set_access(owner, org, membership, role="product_manager")
     client.force_authenticate(member)
-    response = client.put(reverse("seat", args=[org.id, grant.id, owner.id]))
-    assert response.status_code == 200
-    assert client.get(reverse("sections", args=[org.id])).data[0]["can_access"] is False
-    assert not can_use_feature(
-        user=member, organization_id=org.id, product_code="hiflow", feature_code="projects"
+    assert client.get(reverse("grants", args=[org.pk])).status_code == 200
+    assert (
+        client.put(
+            f"/api/v1/organizations/{org.pk}/grants/{grant.pk}/seats/{owner.pk}/"
+        ).status_code
+        == 404
+    )
+    assert "seats.manage" not in effective_permissions(
+        membership_for(user=member, organization_id=org.pk)
     )
 
 
-def test_multi_feature_section_aggregates_only_current_users_assignments(client, owner, org, grant):
+def test_multi_feature_section_aggregates_org_licenses(client, org, grant):
     from apps.catalog.models import Feature
 
     feature = Feature.objects.create(product=grant.feature.product, code="reports", name="Reports")
     provision_grant(
-        organization_id=org.id,
+        organization_id=org.pk,
         feature=feature,
         reference="second-feature",
         seat_limit=1,
         starts_at=grant.starts_at,
         ends_at=grant.ends_at,
     )
-    assign_seat(actor=owner, organization_id=org.id, grant_id=grant.id, user_id=owner.id)
-    section = client.get(reverse("sections", args=[org.id])).data[0]
-    assert section["can_access"] is True
-    assert len(section["features"]) == 2
-    statuses = {item["code"]: item["can_access"] for item in section["features"]}
-    assert statuses == {"projects": True, "reports": False}
+    section = client.get(reverse("sections", args=[org.pk])).data[0]
+    assert section["licensed"] is True
+    assert {item["code"]: item["licensed"] for item in section["features"]} == {
+        "projects": True,
+        "reports": True,
+    }
+    assert all("assigned" not in item for item in section["features"])
 
 
 def test_inactive_membership_disappears_from_context_and_loses_business_access(
@@ -403,7 +395,7 @@ def test_permissions_are_fresh_for_each_request_and_role_changes_clear_overrides
     assert client.get(reverse("audit", args=[org.id])).status_code == 200
     set_access(owner, org, membership, overrides={})
     assert client.get(reverse("audit", args=[org.id])).status_code == 403
-    set_access(owner, org, membership, overrides={"seats.manage": True})
+    set_access(owner, org, membership, overrides={"members.manage": True})
     change_membership(
         actor=owner,
         organization_id=org.id,
@@ -426,7 +418,12 @@ def test_demo_bootstrap_requires_operator_and_uses_invitation_flow(
         "apps.organizations.management.commands.bootstrap_demo.getpass",
         lambda prompt: "demo-password-12345",
     )
-    call_command("bootstrap_demo", operator=platform_operator.username, stdout=StringIO())
+    call_command(
+        "bootstrap_demo",
+        operator=platform_operator.username,
+        service_feature_id="test.projects",
+        stdout=StringIO(),
+    )
     owner = get_user_model().objects.get(username="demo-owner")
     member = get_user_model().objects.get(username="demo-owner-member")
     assert not owner.is_staff and not member.is_staff

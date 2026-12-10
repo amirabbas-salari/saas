@@ -10,7 +10,7 @@
 | ۱ | Accounts | قرارداد session/profile/password/revocation/security-events موجود و تست‌شده؛ OIDC/MFA/recovery مرحله جدا با انتخاب IdP است |
 | ۲ | Organizations | قرارداد چندسازمانی، دعوت کاربران موجود، نقش/override و حفاظت مالک موجود و تست‌شده؛ ساخت سازمان self-service اضافه شد؛ دعوت ایمیلی و تعطیلی سازمان خارج از قرارداد است |
 | ۳ | Catalog | تکمیل‌شده: خواندن محصول/قابلیت، مدیریت مرکزی با مجوز، تاریخچه اتمیک، idempotency، Swagger و تست‌های PostgreSQL؛ [قرارداد](catalog.md) |
-| ۴ | Entitlements | تکمیل‌شده در دامنه فعلی: grant/seat، وضعیت/ظرفیت، snapshot دسترسی خود کاربر، ابزار مرکزی مجوزدار، اعتبارسنجی و replay، تست رقابت/ابطال و Swagger؛ [قرارداد](entitlements.md) |
+| ۴ | Entitlements | تکمیل‌شده در دامنه فعلی: grant سازمان، وضعیت/ظرفیت تجاری، snapshot بدون مجوز فردی، ابزار مرکزی مجوزدار، اعتبارسنجی و replay، تست رقابت/ابطال و Swagger؛ کاربران/مجوزهای محصول در خود محصول؛ [قرارداد](entitlements.md) |
 | ۵ | Audit | تکمیل‌شده در دامنه فعلی: فیلتر/جزئیات tenant-safe، allowlist متادیتا، index، تراکنش و Swagger؛ retention فعلاً بدون حذف خودکار و نیازمند تصمیم production؛ [قرارداد](audit.md) |
 | ۶ | Integrations | RabbitMQ انتخاب و adapter/worker/confirm/retry/قرنطینه/replay و قرارداد/receipt/checkpoint پیاده شد؛ تست broker واقعی برای CI اضافه شده و هنوز محلی اجرا نشده؛ handler محصول و snapshot/reconciliation همچنان جدا؛ [قرارداد](integrations.md) |
 | ۷ | Billing | پرداخت دستی/IRR/پلن محصول/تمدید ماهانه دستی با انتخاب کاربر؛ سفارش owner، تأیید اپراتور و grant اتمیک، تست رقابت و Swagger پیاده شد؛ مالیات قانونی/درگاه/refund جدا؛ [قرارداد](billing.md) |
@@ -25,3 +25,5 @@
 درخواست جدید: ثبت‌نام username/password و ساخت سازمان آزاد به Accounts/Organizations اضافه شد؛
 نگاشت شناسه زیرسرویس user/org در سمت مرکزی پیاده شد. [قرارداد](onboarding-and-identities.md).
 اتصال واقعی HiFlow/SSO و نگهداری شناسه مرکزی در آن سرویس هنوز مرحله جداست.
+
+به‌روزرسانی مرزبندی: [ADR تجاری و rollout](commercial-boundary.md) بر تمام اشاره‌های تاریخی seat/گیت فردی مقدم است. HiFlow و آداپتور واقعی هنوز خارج از دامنه‌اند.

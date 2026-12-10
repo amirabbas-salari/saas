@@ -1,13 +1,13 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import extend_schema, extend_schema_field, extend_schema_view
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import ListAPIView
 
 from apps.organizations.selectors import membership_for
 
-from .models import OrganizationServiceIdentity, UserServiceIdentity
+from .models import OrganizationServiceIdentity, ProductEntitlementSync, UserServiceIdentity
 
 
 class UserServiceIdentitySerializer(serializers.ModelSerializer):
@@ -78,3 +78,56 @@ class OrganizationServiceIdentityListView(ListAPIView):
         if membership.role != "owner":
             raise PermissionDenied("Organization owner required.")
         return OrganizationServiceIdentity.objects.filter(organization_id=org_id)
+
+
+class ProductEntitlementSyncSerializer(serializers.ModelSerializer):
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProductEntitlementSync
+        fields = [
+            "id",
+            "product_id",
+            "revision",
+            "applied_revision",
+            "status",
+            "acknowledged_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    @extend_schema_field(
+        serializers.ChoiceField(choices=["blocked_mapping", "pending", "acknowledged"])
+    )
+    def get_status(self, obj) -> str:
+        # This is adapter acknowledgement, never a per-user authorization assertion.
+        if not obj.has_org_mapping or obj.has_unmapped_features:
+            return "blocked_mapping"
+        return (
+            "acknowledged"
+            if obj.revision > 0 and obj.revision == obj.applied_revision
+            else "pending"
+        )
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Service identities"],
+        summary="List commercial entitlement sync revisions",
+        description=(
+            "Owner-only, no staff bypass; paginated 50 per page. blocked_mapping if "
+            "organization/feature mapping is missing; otherwise pending until a "
+            "trusted product adapter acknowledges the exact exported revision after"
+            " its DB commit. No HiFlow transport is installed. Broker confirms do "
+            "not mean applied. No write/ack endpoint."
+        ),
+    )
+)
+@method_decorator(never_cache, name="dispatch")
+class ProductEntitlementSyncListView(ListAPIView):
+    serializer_class = ProductEntitlementSyncSerializer
+
+    def get_queryset(self):
+        from .entitlement_sync import states_for
+
+        return states_for(user=self.request.user, organization_id=self.kwargs["organization_id"])

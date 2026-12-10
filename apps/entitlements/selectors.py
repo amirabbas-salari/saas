@@ -1,6 +1,5 @@
-"""Tenant-scoped read paths; permissions are enforced before resource lookup."""
+"""Organization licensing only. No per-user product permission or seat decisions."""
 
-from django.db.models import Count, Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -8,7 +7,7 @@ from apps.catalog.models import Feature
 from apps.organizations.policy import PlatformPermission
 from apps.organizations.selectors import membership_for
 
-from .models import FeatureGrant, SeatAssignment
+from .models import FeatureGrant
 from .policy import GrantStatus, grant_status
 
 
@@ -19,53 +18,30 @@ def active_grants(queryset, *, at=None):
 
 def grants_for(*, user, organization_id):
     membership_for(
-        user=user, organization_id=organization_id, permission=PlatformPermission.SEATS_VIEW
+        user=user, organization_id=organization_id, permission=PlatformPermission.ENTITLEMENTS_VIEW
     )
-    return FeatureGrant.objects.filter(organization_id=organization_id)
+    return FeatureGrant.objects.filter(organization_id=organization_id).select_related("feature")
 
 
 def grant_detail(*, user, organization_id, grant_id):
-    queryset = grants_for(user=user, organization_id=organization_id).annotate(
-        seats_used=Count("assignments")
-    )
-    grant = get_object_or_404(queryset, pk=grant_id)
-    grant.status = grant_status(grant)
-    grant.seats_available = (
-        max(0, grant.seat_limit - grant.seats_used) if grant.status == GrantStatus.ACTIVE else 0
-    )
-    return grant
-
-
-def seats_for(*, user, organization_id, grant_id):
     grant = get_object_or_404(grants_for(user=user, organization_id=organization_id), pk=grant_id)
-    return SeatAssignment.objects.filter(grant=grant)
-
-
-def _grants_with_assignment(*, user, organization_id):
-    return FeatureGrant.objects.filter(organization_id=organization_id).annotate(
-        assigned=Exists(SeatAssignment.objects.filter(grant_id=OuterRef("pk"), user=user))
-    )
+    grant.status = grant_status(grant)
+    return grant
 
 
 def feature_access(*, user, organization_id, feature_id):
     membership_for(
         user=user, organization_id=organization_id, permission=PlatformPermission.SECTIONS_VIEW
     )
-    get_object_or_404(Feature, pk=feature_id)
-    grant = (
-        _grants_with_assignment(user=user, organization_id=organization_id)
-        .filter(feature_id=feature_id)
-        .first()
-    )
+    feature = get_object_or_404(Feature, pk=feature_id)
+    grant = FeatureGrant.objects.filter(organization_id=organization_id, feature=feature).first()
     status = grant_status(grant) if grant else "unlicensed"
-    licensed = status == GrantStatus.ACTIVE
-    assigned = bool(grant and grant.assigned)
     return {
         "feature_id": feature_id,
-        "licensed": licensed,
-        "assigned": assigned,
-        "can_access": licensed and assigned,
-        "reason": ("allowed" if assigned else "seat_required") if licensed else status,
+        "service_feature_id": feature.service_feature_id,
+        "licensed": status == GrantStatus.ACTIVE,
+        "reason": status,
+        "product_authorization_required": True,
     }
 
 
@@ -73,36 +49,35 @@ def sections_for(*, user, organization_id):
     membership_for(
         user=user, organization_id=organization_id, permission=PlatformPermission.SECTIONS_VIEW
     )
-    now = timezone.now()
     grants = (
-        _grants_with_assignment(user=user, organization_id=organization_id)
+        FeatureGrant.objects.filter(organization_id=organization_id)
         .select_related("feature__product")
         .order_by("feature__product__code", "feature__code")
     )
-    sections = {}
+    now, sections = timezone.now(), {}
     for grant in grants:
         product = grant.feature.product
         section = sections.setdefault(
-            product.id,
+            product.pk,
             {
-                "product_id": product.id,
+                "product_id": product.pk,
                 "code": product.code,
                 "name": product.name,
-                "can_access": False,
+                "licensed": False,
+                "product_authorization_required": True,
                 "features": [],
             },
         )
         licensed = grant_status(grant, at=now) == GrantStatus.ACTIVE
-        can_access = licensed and grant.assigned
         section["features"].append(
             {
                 "id": grant.feature_id,
                 "code": grant.feature.code,
                 "name": grant.feature.name,
+                "description": grant.feature.description,
+                "service_feature_id": grant.feature.service_feature_id,
                 "licensed": licensed,
-                "assigned": grant.assigned,
-                "can_access": can_access,
             }
         )
-        section["can_access"] |= can_access
+        section["licensed"] |= licensed
     return list(sections.values())

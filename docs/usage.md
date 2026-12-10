@@ -111,7 +111,7 @@ consume_credits(consumer=identity, organization_id=org_id, reservation_id=held.p
 # release_credits(consumer=identity, organization_id=org_id, reservation_id=held.pk)
 ```
 
-سرویس محصول باید **قبل از کار واقعی**، عضویت/مجوز منبع/entitlement/seat را مستقل بررسی کند.
+سرویس محصول باید **قبل از کار واقعی**، هویت و مجوز کاربر/منبع و entitlement سازمان و ظرفیت را در خود محصول را مستقل بررسی کند.
 داشتن موجودی credit معادل مجوز دسترسی به محصول نیست. همچنین این adapter نمی‌تواند ارسال
 ایمیل/درخواست HTTP/اجرای AI را با DB در یک تراکنش اتمیک قرار دهد؛ برای کار بیرونی، شناسه پایدار
 عملیات، outbox/receipt سمت محصول و recovery لازم است. اگر کار بیرونی موفق شود اما consume
@@ -142,7 +142,7 @@ consume_credits(consumer=identity, organization_id=org_id, reservation_id=held.p
 snapshot واحد تضمین نمی‌کنند. sequence برای تشخیص ترتیب/فاصله است، نه cursor یا API export
 جامع. پاسخ snapshot یک زمان واحد دارد؛ timestamp مؤثر رزروهای هر پاسخ نیز یکسان است.
 
-تمام مسیرها و پاسخ‌ها در Swagger `/api/v1/docs/` مستندند. این مرحله ۳ مسیر/۳ عملیات می‌افزاید؛
+تمام مسیرها و پاسخ‌ها در Swagger `/api/docs/` مستندند. این مرحله ۳ مسیر/۳ عملیات می‌افزاید؛
 کل پروژه **۳۹ مسیر / ۴۴ عملیات HTTP** دارد و تطابق resolver و schema تست می‌شود.
 
 ## فرمان‌ها
@@ -217,3 +217,5 @@ release/allocation و cleanup هم‌زمان. تست بار، clock skew، work
 بدهی/overdraft، refund/reversal، انتقال بین کیف‌ها، تغییر مهلت/افزایش رزرو، تسویه چندمرحله‌ای،
 کلید سرویس مستقل، retention خودکار و reconciliation اثر بیرونی. افزودن هرکدام به قرارداد صریح
 و migration/test مستقل نیاز دارد؛ entry قدیمی را برای آن ویرایش نکنید.
+
+اعتبار مصرفی، permission فردی ایجاد نمی‌کند؛ نقش‌ها و مجوزهای محصول در خود محصول تعریف و اعمال می‌شوند.

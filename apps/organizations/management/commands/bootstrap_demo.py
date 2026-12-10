@@ -19,6 +19,12 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--username", default="demo-owner")
         parser.add_argument("--operator", required=True)
+        parser.add_argument(
+            "--service-feature-id",
+            help=(
+                "Actual service-owned projects feature ID; required for new commercial projections."
+            ),
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -50,6 +56,10 @@ class Command(BaseCommand):
         feature = (
             Feature.objects.filter(product=product, code="projects").first() if product else None
         )
+        if feature is None and not options["service_feature_id"]:
+            raise CommandError(
+                "Supply --service-feature-id from the actual product; no ID is invented."
+            )
         try:
             synchronize_catalog(
                 actor=operator,
@@ -62,6 +72,11 @@ class Command(BaseCommand):
                                 {
                                     "code": "projects",
                                     "name": feature.name if feature else "Projects",
+                                    **(
+                                        {"service_feature_id": options["service_feature_id"]}
+                                        if feature is None
+                                        else {}
+                                    ),
                                 }
                             ],
                         }
