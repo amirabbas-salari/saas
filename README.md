@@ -58,7 +58,7 @@ docker compose exec web python manage.py createsuperuser
 docker compose exec web python manage.py bootstrap_demo --operator central-admin --service-feature-id "$HIFLOW_PROJECTS_FEATURE_ID"
 ```
 
-Swagger: `http://localhost:8000/api/docs/` (بدون نیاز به ورود).
+Swagger: `http://localhost:8000/api/docs` (بدون نیاز به ورود).
 Schema: `http://localhost:8000/api/v1/schema/` (بدون نیاز به ورود).
 API: `http://localhost:8000/api/v1/organizations/`.
 ورود با حساب demo: `http://localhost:8000/api-auth/login/`.
@@ -97,7 +97,7 @@ python manage.py runserver 0.0.0.0:8000
 
 ### استفاده از Swagger
 
-آدرس `/api/docs/` را روی همان دامنه و پورت برنامه باز کنید؛ مشاهدهٔ Swagger و schema
+آدرس `/api/docs` را روی همان دامنه و پورت برنامه باز کنید؛ مشاهدهٔ Swagger و schema
 بدون ورود آزاد است. فقط اجرای APIهای محافظت‌شده نیازمند نشست و مجوز مربوطه است.
 برای ساخت حساب محلی از `createsuperuser` بالا استفاده کنید؛ برای دیدن داده سازمانی،
 `bootstrap_demo` را اجرا و با کاربر demo وارد شوید. superuser به‌تنهایی مجوز سازمان ندارد.

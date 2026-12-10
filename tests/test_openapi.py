@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 pytestmark = pytest.mark.django_db
 
 # Only infrastructure for serving documentation is excluded; no business API exceptions.
-DOC_PATHS = {"/api/v1/schema/", "/api/docs/"}
+DOC_PATHS = {"/api/v1/schema/", "/api/docs", "/api/docs/"}
 METHODS = {"get", "post", "put", "patch", "delete"}
 
 
@@ -170,14 +170,16 @@ def test_domain_errors_and_health_responses(schema):
 
 
 @pytest.mark.parametrize("authenticated", [False, True])
-def test_swagger_and_schema_are_public(owner, authenticated):
+@pytest.mark.parametrize("docs_path", ["/api/docs", "/api/docs/"])
+def test_swagger_and_schema_are_public(owner, authenticated, docs_path):
     browser = APIClient(enforce_csrf_checks=True)
     if authenticated:
         browser.force_login(owner)
-    assert reverse("swagger-ui") == "/api/docs/"
+    assert reverse("swagger-ui") == "/api/docs"
     assert browser.get("/api/v1/docs/").status_code == 404
-    response = browser.get(reverse("swagger-ui"))
+    response = browser.get(docs_path)
     assert response.status_code == 200
+    assert "Location" not in response
     html = response.content.decode()
     assert "/static/drf_spectacular_sidecar/swagger-ui-dist/swagger-ui-bundle.js" in html
     assert 'url: "/api/v1/schema/"' in html
