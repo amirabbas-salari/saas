@@ -1,7 +1,8 @@
 from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from drf_spectacular.utils import extend_schema, extend_schema_field, extend_schema_view
 from rest_framework import serializers, status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.response import Response
@@ -9,7 +10,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.serializers import StrictSerializer
 
-from .models import Membership, Organization
+from .models import Invitation, Membership, Organization
 from .policy import ROLE_PERMISSIONS, PlatformPermission
 from .selectors import effective_permissions, membership_for, organizations_for
 from .services import change_membership, set_membership_access
@@ -58,7 +59,8 @@ class OrganizationListView(ListAPIView):
         description=(
             "Authenticated active user, no prior membership required. Server makes caller "
             "the owner; owner_id/role are not accepted. Required UUID idempotency_key is scoped "
-            "to caller; exact retries return same tenant, changed name conflicts. No subscription "
+            "to caller; exact retries return same tenant, changed name conflicts. "
+            "No subscription "
             "or seats created. Rate-limited per user, CSRF required. 201 also for "
             "successful replay."
         ),
@@ -166,44 +168,140 @@ class MembershipDetailView(APIView):
 
 
 class InvitationRequestSerializer(StrictSerializer):
-    user_id = serializers.UUIDField()
+    user_id = serializers.UUIDField(required=False)
+    email = serializers.EmailField(required=False, max_length=254)
+    delivery = serializers.ChoiceField(choices=["link", "email"], default="link")
+
+    def validate(self, attrs):
+        email = attrs.get("email")
+        if (email and attrs.get("user_id")) or (bool(email) != (attrs["delivery"] == "email")):
+            raise serializers.ValidationError(
+                "Use user_id or an open link with delivery=link, or email with delivery=email."
+            )
+        return attrs
 
 
 class InvitationCreatedSerializer(serializers.Serializer):
     id = serializers.UUIDField(read_only=True)
-    token = serializers.CharField(read_only=True)
+    token = serializers.CharField(read_only=True, allow_null=True)
+    invitation_url = serializers.CharField(read_only=True, allow_null=True)
+    delivery_status = serializers.ChoiceField(choices=["manual", "queued"], read_only=True)
     expires_at = serializers.DateTimeField(read_only=True)
 
 
+class InvitationStatusSerializer(serializers.ModelSerializer):
+    state = serializers.SerializerMethodField()
+    delivery_status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Invitation
+        fields = [
+            "id",
+            "kind",
+            "invited_user_id",
+            "invited_email",
+            "expires_at",
+            "created_at",
+            "state",
+            "delivery_status",
+        ]
+        read_only_fields = fields
+
+    @extend_schema_field(
+        serializers.ChoiceField(choices=["accepted", "revoked", "expired", "pending"])
+    )
+    def get_state(self, obj):
+        from django.utils import timezone
+
+        if obj.accepted_at:
+            return "accepted"
+        if obj.revoked_at:
+            return "revoked"
+        return "expired" if obj.expires_at <= timezone.now() else "pending"
+
+    @extend_schema_field(
+        serializers.ChoiceField(choices=["manual", "queued", "sent", "failed", "cancelled"])
+    )
+    def get_delivery_status(self, obj):
+        return obj.invitationmail.status if obj.kind == "email" else "manual"
+
+
 @extend_schema_view(
+    get=extend_schema(
+        tags=["Memberships"],
+        summary="List invitations and delivery status",
+        description=(
+            "Requires members.invite; same organization only, paginated. Never "
+            "returns tokens or secret links. sent means mail backend acceptance, "
+            "not inbox delivery or membership."
+        ),
+    ),
     post=extend_schema(
         tags=["Memberships"],
-        summary="Invite an existing central user",
+        summary="Invite an existing user or invite someone to sign up",
         description=(
-            "Requires members.invite. User must exist and be active. Returns a one-"
-            "time secret token with seven-day expiry; replaces pending invitations."
-            " No email is sent; no seats are allocated. Do not log the token."
+            "Requires members.invite; DB rate-limited. delivery=link with optional user_id "
+            "returns a single-use link (no user_id means transferable to its holder). "
+            "delivery=email requires recipient email and queues durable delivery; no secret "
+            "is returned to inviter. User.email is never trusted for matching. "
+            "Seven-day expiry; no product permissions or buying authority granted."
         ),
     ),
 )
-class InvitationCreateView(APIView):
-    schema_errors = {"post": {409: "already_member: user is already an active member."}}
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(sensitive_post_parameters("token"), name="dispatch")
+class InvitationCreateView(ListAPIView):
+    serializer_class = InvitationStatusSerializer
+
+    def get_queryset(self):
+        membership_for(
+            user=self.request.user,
+            organization_id=self.kwargs["organization_id"],
+            permission=PlatformPermission.MEMBERS_INVITE,
+        )
+        return (
+            Invitation.objects.filter(organization_id=self.kwargs["organization_id"])
+            .select_related("invitationmail")
+            .order_by("-created_at", "-pk")
+        )
+
+    schema_errors = {
+        "post": {
+            409: "already_member",
+            429: "Invitation issue budget exhausted.",
+            503: "Email delivery origin/backend not configured.",
+        }
+    }
 
     @extend_schema(
         request=InvitationRequestSerializer, responses={201: InvitationCreatedSerializer}
     )
+    @sensitive_variables()
     def post(self, request, organization_id):
-        from .services import invite_existing_user
+        from apps.accounts.onboarding_limits import charge_attempt
 
+        from .invitations import create_invitation, invitation_url
+
+        membership_for(
+            user=request.user,
+            organization_id=organization_id,
+            permission=PlatformPermission.MEMBERS_INVITE,
+        )
+        charge_attempt(request=request, operation="invitation")
         serializer = InvitationRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        invitation, token = invite_existing_user(
-            actor=request.user,
-            organization_id=organization_id,
-            user_id=serializer.validated_data["user_id"],
+        invitation, token = create_invitation(
+            actor=request.user, organization_id=organization_id, **serializer.validated_data
         )
         response = Response(
-            {"id": invitation.id, "token": token, "expires_at": invitation.expires_at},
+            {
+                "id": invitation.id,
+                "token": token,
+                "expires_at": invitation.expires_at,
+                "invitation_url": invitation_url(token) if token else None,
+                "delivery_status": "manual" if token else "queued",
+            },
             status=201,
         )
         response["Cache-Control"] = "no-store"
@@ -211,7 +309,9 @@ class InvitationCreateView(APIView):
 
 
 class InvitationAcceptSerializer(StrictSerializer):
-    token = serializers.CharField(min_length=32, max_length=128, trim_whitespace=False)
+    token = serializers.CharField(
+        min_length=32, max_length=128, trim_whitespace=False, write_only=True
+    )
 
 
 @extend_schema_view(
@@ -219,27 +319,38 @@ class InvitationAcceptSerializer(StrictSerializer):
         tags=["Memberships"],
         summary="Accept your invitation",
         description=(
-            "Authenticated target user only; no existing membership required. Send "
+            "Authenticated user; user-bound invites require the exact target account. "
+            "Email invites prove mailbox possession and cannot attach another "
+            "verified account's address. "
+            "Open links are deliberately transferable. No existing membership required. Send "
             "the secret in the JSON body, never a query string. Invalid, expired, "
             "used, revoked or another user's tokens return 404. Accepting restores "
             "the member role and clears previous overrides. No seats are allocated."
         ),
     ),
 )
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(sensitive_post_parameters("token"), name="dispatch")
 class InvitationAcceptView(APIView):
     schema_errors = {
         "post": {
             404: (
                 "Invitation unknown, outside your identity, expired, revoked or already accepted."
             ),
-            409: "already_member: user is already active in the organization.",
+            409: "already_member or invitation_login_required.",
+            429: "Invitation IP budget exhausted.",
         }
     }
 
     @extend_schema(request=InvitationAcceptSerializer, responses=MembershipSerializer)
+    @sensitive_variables()
     def post(self, request):
+        from apps.accounts.onboarding_limits import charge_attempt
+
         from .services import accept_invitation
 
+        charge_attempt(request=request, operation="invitation_public")
         serializer = InvitationAcceptSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         membership = accept_invitation(actor=request.user, token=serializer.validated_data["token"])

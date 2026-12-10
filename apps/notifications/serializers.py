@@ -1,11 +1,26 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.serializers import StrictSerializer
 
 from .models import Delivery
+from .policy import Category
 
 
 class InboxSerializer(serializers.ModelSerializer):
+    notice_id = serializers.UUIDField(
+        source="notification.notice_id", read_only=True, allow_null=True
+    )
+    priority = serializers.SerializerMethodField()
+    is_pinned = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ChoiceField(choices=["normal", "high"]))
+    def get_priority(self, obj):
+        return "high" if obj.notification.category == Category.OFFICIAL_NOTICE else "normal"
+
+    def get_is_pinned(self, obj) -> bool:
+        return obj.notification.category == Category.OFFICIAL_NOTICE and obj.read_at is None
+
     category = serializers.CharField(source="notification.category", read_only=True)
     source = serializers.CharField(source="notification.source", read_only=True)
     title = serializers.CharField(
@@ -24,6 +39,9 @@ class InboxSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "category",
+            "notice_id",
+            "priority",
+            "is_pinned",
             "source",
             "title",
             "body",

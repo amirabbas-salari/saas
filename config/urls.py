@@ -31,6 +31,11 @@ from apps.notifications.api import (
     NotificationReadView,
     NotificationUnreadView,
 )
+from apps.notifications.notice_api import (
+    NoticeDetailView,
+    NoticeListCreateView,
+    NoticeReceiptListView,
+)
 from apps.organizations.api import (
     AccessOptionsView,
     InvitationAcceptView,
@@ -41,6 +46,12 @@ from apps.organizations.api import (
     OrganizationDetailView,
     OrganizationListView,
 )
+from apps.organizations.invitation_api import (
+    InvitationInspectView,
+    InvitationLandingView,
+    InvitationRegisterView,
+    InvitationRevokeView,
+)
 from apps.usage.api import LedgerListView, ReservationListView, WalletView
 
 from .docs import SwaggerUIView
@@ -50,6 +61,11 @@ org = "api/v1/organizations/<uuid:organization_id>/"
 urlpatterns = [
     path("health/live/", live, name="health-live"),
     path("health/ready/", ready, name="health-ready"),
+    path("join/", InvitationLandingView.as_view(), name="invitation-landing"),
+    path("api/v1/invitations/inspect/", InvitationInspectView.as_view(), name="invitation-inspect"),
+    path(
+        "api/v1/invitations/register/", InvitationRegisterView.as_view(), name="invitation-register"
+    ),
     path("admin/", admin.site.urls),
     path("api-auth/", include("rest_framework.urls")),
     path("api/v1/schema/", never_cache(SpectacularAPIView.as_view()), name="schema"),
@@ -69,6 +85,11 @@ urlpatterns = [
     path("api/v1/organizations/<uuid:pk>/", OrganizationDetailView.as_view(), name="organization"),
     path("api/v1/invitations/accept/", InvitationAcceptView.as_view(), name="invitation-accept"),
     path(org + "invitations/", InvitationCreateView.as_view(), name="invitations"),
+    path(
+        org + "invitations/<uuid:invitation_id>/revoke/",
+        InvitationRevokeView.as_view(),
+        name="invitation-revoke",
+    ),
     path(org + "memberships/", MembershipListView.as_view(), name="memberships"),
     path(
         org + "memberships/<uuid:membership_id>/", MembershipDetailView.as_view(), name="membership"
@@ -110,6 +131,13 @@ urlpatterns = [
         org + "usage/products/<uuid:product_id>/reservations/",
         ReservationListView.as_view(),
         name="usage-reservations",
+    ),
+    path(org + "notices/", NoticeListCreateView.as_view(), name="notices"),
+    path(org + "notices/<uuid:notice_id>/", NoticeDetailView.as_view(), name="notice-detail"),
+    path(
+        org + "notices/<uuid:notice_id>/receipts/",
+        NoticeReceiptListView.as_view(),
+        name="notice-receipts",
     ),
     path(org + "notifications/", InboxListView.as_view(), name="notification-inbox"),
     path(

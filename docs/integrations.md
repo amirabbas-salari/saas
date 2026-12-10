@@ -8,7 +8,7 @@
 | ترتیب | اپ | وضعیت و شرط خروج |
 | --- | --- | --- |
 | ۱ | Accounts | قرارداد session/profile/password/revocation/security-events موجود و تست‌شده؛ OIDC/MFA/recovery مرحله جدا با انتخاب IdP است |
-| ۲ | Organizations | قرارداد چندسازمانی، دعوت کاربران موجود، نقش/override و حفاظت مالک موجود و تست‌شده؛ ساخت سازمان self-service اضافه شد؛ دعوت ایمیلی و تعطیلی سازمان خارج از قرارداد است |
+| ۲ | Organizations | قرارداد چندسازمانی، دعوت حساب موجود/جدید با لینک دستی یا صف ایمیل، signup+member اتمیک، نقش/override و حفاظت مالک؛ تعطیلی سازمان خارج از قرارداد است |
 | ۳ | Catalog | تکمیل‌شده: خواندن محصول/قابلیت، مدیریت مرکزی با مجوز، تاریخچه اتمیک، idempotency، Swagger و تست‌های PostgreSQL؛ [قرارداد](catalog.md) |
 | ۴ | Entitlements | تکمیل‌شده در دامنه فعلی: grant سازمان، وضعیت/ظرفیت تجاری، snapshot بدون مجوز فردی، ابزار مرکزی مجوزدار، اعتبارسنجی و replay، تست رقابت/ابطال و Swagger؛ کاربران/مجوزهای محصول در خود محصول؛ [قرارداد](entitlements.md) |
 | ۵ | Audit | تکمیل‌شده در دامنه فعلی: فیلتر/جزئیات tenant-safe، allowlist متادیتا، index، تراکنش و Swagger؛ retention فعلاً بدون حذف خودکار و نیازمند تصمیم production؛ [قرارداد](audit.md) |
@@ -42,3 +42,13 @@ InboxReceipt یا مصرف عمومی رویداد هرگز applied_revision ر�
 آینده باید pull/retry reconciliation کند (ایجاد mapping پیام انتقال/موفقیت جعل نمی‌کند).
 قرارداد دقیق، نسخه‌بندی، مرز احراز هویت، rollout و الزامات HiFlow در
 [commercial-boundary.md](commercial-boundary.md) است. رویدادهای تاریخی seat مجوز فعلی نیستند.
+
+
+## به‌روزرسانی ابلاغیه رسمی
+
+Notifications اکنون `official_notice` الزامی با اولویت بالا و پین تا خواندن دارد. مجوز
+`notices.send` برای owner/admin پیش‌فرض و برای سایر اعضا قابل اعطا با override است؛ همان مجوز
+فقط گزارش خواندن ابلاغیه‌های سازمان را باز می‌کند، نه صندوق خصوصی دیگران. API انتشار و
+گزارش زیر `/api/v1/organizations/{organization_id}/notices/` است؛ جزئیات، حدود audience،
+idempotency و rollback در [قرارداد Notifications](notifications.md). رویداد `notice.sent`
+فقط recipient_count دارد؛ consumer allowlist باید به‌روز باشد. read اثبات حقوقی نیست.

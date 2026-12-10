@@ -11,6 +11,7 @@ class PlatformPermission(models.TextChoices):
     SECTIONS_VIEW = "sections.view", "View organization product sections"
     ENTITLEMENTS_VIEW = "entitlements.view", "View organization commercial entitlements"
     LEGACY_SEATS_MANAGE = "seats.manage", "Retired legacy permission (no effect)"
+    NOTICES_SEND = "notices.send", "Send official notices and view their read receipts"
     AUDIT_VIEW = "audit.view", "View organization audit history"
 
 

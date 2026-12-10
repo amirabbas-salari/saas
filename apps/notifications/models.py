@@ -14,6 +14,7 @@ class Notification(models.Model):
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     idempotency_key = models.UUIDField()
     source = models.CharField(max_length=80)
+    notice = models.ForeignKey("OfficialNotice", on_delete=models.PROTECT, null=True, blank=True)
     category = models.CharField(max_length=24, choices=Category.choices)
     title = models.CharField(max_length=MAX_TITLE_LENGTH)
     body = models.TextField(max_length=MAX_BODY_LENGTH)
@@ -27,6 +28,14 @@ class Notification(models.Model):
             )
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(category="official_notice", notice__isnull=False)
+                    | (~models.Q(category="official_notice") & models.Q(notice__isnull=True))
+                ),
+                name="notification_official_notice_link",
+            ),
+            models.UniqueConstraint(fields=["notice", "recipient"], name="notice_unique_recipient"),
             models.UniqueConstraint(
                 fields=["organization", "recipient", "idempotency_key"],
                 name="notification_recipient_key",
@@ -90,5 +99,32 @@ class Preference(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["organization", "user"], name="notification_user_preference"
+            )
+        ]
+
+
+class OfficialNotice(models.Model):
+    """Immutable org-scoped publication and send-time audience snapshot via Notification rows."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    idempotency_key = models.UUIDField()
+    title = models.CharField(max_length=MAX_TITLE_LENGTH)
+    body = models.TextField(max_length=MAX_BODY_LENGTH)
+    audience = models.CharField(
+        max_length=12,
+        choices=[
+            ("all", "All active members at send time"),
+            ("selected", "Selected active members"),
+        ],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "idempotency_key"], name="official_notice_org_key"
             )
         ]

@@ -1,30 +1,52 @@
+from django.db.models import Case, IntegerField, Value, When
 from rest_framework.exceptions import ValidationError
 
 from apps.organizations.selectors import membership_for
 
 from .models import Delivery, Preference
-from .policy import MANDATORY_CATEGORIES
+from .policy import MANDATORY_CATEGORIES, Category
 
 
 def inbox_for(*, user, organization_id):
     membership_for(user=user, organization_id=organization_id)
-    return Delivery.objects.filter(
-        notification__organization_id=organization_id,
-        notification__recipient=user,
-        channel=Delivery.Channel.IN_APP,
-        status=Delivery.Status.DELIVERED,
-    ).select_related("notification")
+    return (
+        Delivery.objects.filter(
+            notification__organization_id=organization_id,
+            notification__recipient=user,
+            channel=Delivery.Channel.IN_APP,
+            status=Delivery.Status.DELIVERED,
+        )
+        .select_related("notification")
+        .annotate(
+            _pin_rank=Case(
+                When(
+                    notification__category=Category.OFFICIAL_NOTICE,
+                    read_at__isnull=True,
+                    then=Value(1),
+                ),
+                default=Value(0),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("-_pin_rank", "-created_at", "id")
+    )
 
 
 def filtered_inbox(*, user, organization_id, params):
     queryset = inbox_for(user=user, organization_id=organization_id)
-    unknown = set(params) - {"page", "unread"}
+    unknown = set(params) - {"page", "unread", "category"}
     if unknown or any(len(params.getlist(key)) != 1 for key in params):
-        raise ValidationError({"query": ["Only single-valued page and unread are allowed."]})
+        raise ValidationError(
+            {"query": ["Only single-valued page, unread and category are allowed."]}
+        )
     if "unread" in params:
         if params["unread"] not in {"true", "false"}:
             raise ValidationError({"unread": ["Expected true or false."]})
         queryset = queryset.filter(read_at__isnull=params["unread"] == "true")
+    if "category" in params:
+        if params["category"] not in Category.values:
+            raise ValidationError({"category": ["Unknown notification category."]})
+        queryset = queryset.filter(notification__category=params["category"])
     return queryset
 
 

@@ -147,7 +147,7 @@ def test_preferences_default_read_has_no_side_effect(org, member, membership):
     before = OutboxEvent.objects.count()
     assert preference_snapshot(user=member, organization_id=org.pk) == {
         "activity_enabled": True,
-        "mandatory_categories": ["administrative"],
+        "mandatory_categories": ["administrative", "official_notice"],
         "channel": "in_app",
     }
     assert not Preference.objects.exists() and OutboxEvent.objects.count() == before

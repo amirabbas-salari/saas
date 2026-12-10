@@ -20,17 +20,21 @@ from .serializers import (
         summary="List my organization inbox",
         description=(
             "Active membership required; strictly current recipient, no owner/staff bypass. "
-            "Visible in-app deliveries only. Paginated 50 per page, newest first with "
+            "Visible in-app deliveries only. Paginated 50 per page; unread official notices "
+            "pinned first, then newest with "
             "UUID tie-breaker. "
-            "Optional unread=true/false; unknown or repeated query parameters return "
+            "Optional unread=true/false and category; unknown or repeated query parameters return "
             "400. Plain text "
             "content must be escaped by clients. Suppressed notifications never appear. "
-            "No creation API."
+            "Official notice sending/reporting is a separate permission-gated API."
         ),
         parameters=[
             OpenApiParameter(
+                "category", str, description="activity, administrative, official_notice"
+            ),
+            OpenApiParameter(
                 "unread", bool, description="true = unread; false = read; omit for both."
-            )
+            ),
         ],
     )
 )
@@ -118,7 +122,7 @@ class NotificationPreferencesView(APIView):
         summary="Read my organization notification preferences",
         description=(
             "Active membership/current user only. Missing preference means activity_enabled=true "
-            "without creating a row. Administrative is server-defined and mandatory. "
+            "without creating a row. Administrative and official_notice are mandatory. "
             "Only in_app exists; "
             "no email or external delivery is configured. Preferences are independent "
             "per organization."

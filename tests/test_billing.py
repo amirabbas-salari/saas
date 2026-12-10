@@ -627,3 +627,52 @@ def test_cancel_event_failure_leaves_pending(order, owner):
             cancel_order(actor=owner, organization_id=order.organization_id, order_id=order.pk)
     order.refresh_from_db()
     assert order.status == "pending" and order.cancelled_at is None
+
+
+@pytest.mark.parametrize(
+    "role", ["admin", "member", "member_manager", "product_manager", "auditor"]
+)
+def test_only_owner_can_purchase_even_with_all_platform_overrides(
+    client, owner, org, member, membership, offer, role
+):
+    from apps.organizations.models import MembershipPermission
+    from apps.organizations.policy import ALL_PERMISSIONS
+
+    membership.role = role
+    membership.save()
+    MembershipPermission.objects.bulk_create(
+        [
+            MembershipPermission(membership=membership, code=code, is_allowed=True)
+            for code in ALL_PERMISSIONS
+        ]
+    )
+    client.force_authenticate(member)
+    url = reverse("billing-orders", args=[org.pk])
+    assert (
+        client.post(
+            url, {"offer_id": str(offer.pk), "idempotency_key": str(uuid.uuid4())}, format="json"
+        ).status_code
+        == 403
+    )
+    assert not Order.objects.exists()
+    with pytest.raises(PermissionDenied):
+        create_order(
+            actor=member, organization_id=org.pk, offer_id=offer.pk, idempotency_key=uuid.uuid4()
+        )
+
+
+@pytest.mark.parametrize("superuser", [False, True])
+def test_staff_and_superuser_members_cannot_buy_without_owner_role(
+    client, org, member, membership, offer, superuser
+):
+    member.is_staff, member.is_superuser = True, superuser
+    member.save()
+    membership.role = "admin"
+    membership.save()
+    client.force_authenticate(member)
+    response = client.post(
+        reverse("billing-orders", args=[org.pk]),
+        {"offer_id": str(offer.pk), "idempotency_key": str(uuid.uuid4())},
+        format="json",
+    )
+    assert response.status_code == 403 and not Order.objects.exists()

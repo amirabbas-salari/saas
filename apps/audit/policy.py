@@ -57,6 +57,7 @@ METADATA_FIELDS = {
     },
     "service_identity.organization_bound": {},
     "notification.created": {},
+    "notice.sent": {"recipient_count": lambda value: type(value) is int and 1 <= value <= 500},
     "notification.read": {},
     "notification.preference_changed": {},
     "usage.allocation": {"product_id": _uuid},
@@ -72,6 +73,7 @@ METADATA_FIELDS = {
     "membership.changed": {"user_id": _uuid, "role": _role, "is_active": _boolean},
     "membership.access_changed": {"user_id": _uuid, "role": _role, "overrides": _overrides},
     "invitation.created": {"user_id": _uuid},
+    "invitation.revoked": {},
     "invitation.accepted": {"user_id": _uuid, "membership_id": _uuid},
     "entitlement.provisioned": {
         "feature_id": _uuid,

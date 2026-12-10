@@ -66,9 +66,11 @@ def test_cannot_invite_active_member(owner, org, member, membership):
 def test_invitation_api_returns_secret_once_no_cache(client, org, member):
     response = client.post(reverse("invitations", args=[org.id]), {"user_id": str(member.id)})
     assert response.status_code == 201
-    assert response["Cache-Control"] == "no-store"
+    assert "no-store" in response["Cache-Control"]
     token = response.data["token"]
-    assert client.get(reverse("invitations", args=[org.id])).status_code == 405
+    listing = client.get(reverse("invitations", args=[org.id]))
+    assert listing.status_code == 200 and token not in str(listing.data)
+    assert listing.data["results"][0]["state"] == "pending"
     client.force_authenticate(member)
     response = client.post(reverse("invitation-accept"), {"token": token})
     assert response.status_code == 200
