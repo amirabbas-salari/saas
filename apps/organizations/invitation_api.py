@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.generic import TemplateView
 from drf_spectacular.utils import extend_schema
@@ -37,7 +37,6 @@ class InvitationInspectionSerializer(serializers.Serializer):
 
 
 @method_decorator(transaction.non_atomic_requests, name="dispatch")
-@method_decorator(csrf_protect, name="dispatch")
 @method_decorator(never_cache, name="dispatch")
 @method_decorator(
     sensitive_post_parameters("token", "password", "password_confirm"), name="dispatch"

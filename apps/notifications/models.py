@@ -178,3 +178,17 @@ class NotificationDispatch(models.Model):
                 name="dispatch_global_product_key",
             ),
         ]
+
+
+class WebSocketTicket(models.Model):
+    """One-use secret digest, never the plaintext ticket; retained only for short-lived auth."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    digest = models.CharField(max_length=64, unique=True, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.CASCADE)
+    session = models.ForeignKey("sessions.Session", on_delete=models.CASCADE)
+    origin = models.CharField(max_length=300)
+    expires_at = models.DateTimeField(db_index=True)
+    consumed_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)

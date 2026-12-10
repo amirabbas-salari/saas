@@ -82,6 +82,7 @@ Override.objects.create(membership_id=member.pk, code="notifications.send", is_a
 old_notification = apps.get_model("notifications", "Notification").objects.get(pk=first.pk)
 assert old_notification.product_id is None and old_notification.dispatch_id is None
 assert not apps.get_model("controlplane", "PlatformOwnership").objects.exists()
+assert not apps.get_model("notifications", "WebSocketTicket").objects.exists()
 # With no official publications, rollback removes only unrepresentable new overrides.
 executor = MigrationExecutor(connection)
 executor.migrate(before)

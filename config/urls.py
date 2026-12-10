@@ -33,6 +33,7 @@ from apps.notifications.api import (
     NotificationUnreadView,
 )
 from apps.notifications.dispatch_api import DispatchCreateView, DispatchReceiptsView
+from apps.notifications.metadata_api import NotificationCategoriesView, WebSocketTicketView
 from apps.notifications.notice_api import (
     NoticeDetailView,
     NoticeListCreateView,
@@ -180,6 +181,16 @@ urlpatterns = [
         org + "notices/<uuid:notice_id>/receipts/",
         NoticeReceiptListView.as_view(),
         name="notice-receipts",
+    ),
+    path(
+        org + "notifications/categories/",
+        NotificationCategoriesView.as_view(),
+        name="notification-categories",
+    ),
+    path(
+        org + "notifications/ws-ticket/",
+        WebSocketTicketView.as_view(),
+        name="notification-ws-ticket",
     ),
     path(org + "notifications/", InboxListView.as_view(), name="notification-inbox"),
     path(

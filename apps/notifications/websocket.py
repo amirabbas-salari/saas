@@ -9,20 +9,18 @@ import asyncio
 import json
 from contextlib import suppress
 from hashlib import sha256
-from urllib.parse import urlsplit
 
-from channels.auth import get_user
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.conf import settings
-from django.contrib.sessions.backends.db import SessionStore
 from django.db.models import Count, Max, Q
-from django.http.request import validate_host
 from django.utils import timezone
 
 from apps.organizations.models import Membership
 
 from .models import Delivery, Preference
+from .origins import websocket_origin
+from .tickets import TICKET_PROTOCOL, consume_ticket, session_user
 
 
 class SameOriginWebSocket:
@@ -35,39 +33,11 @@ class SameOriginWebSocket:
         headers = scope.get("headers", [])
         hosts = [v.decode("latin1") for k, v in headers if k.lower() == b"host"]
         origins = [v.decode("latin1") for k, v in headers if k.lower() == b"origin"]
-        valid = False
-        if len(hosts) == len(origins) == 1:
-            try:
-                origin = urlsplit(origins[0])
-                host = urlsplit("//" + hosts[0])
-                valid = (
-                    origin.scheme in {"http", "https"}
-                    and (
-                        settings.DEBUG
-                        or origin.scheme == "https"
-                        or settings.NOTIFICATION_WS_ALLOW_HTTP
-                    )
-                    and not origin.username
-                    and not origin.password
-                    and origin.path in {"", "/"}
-                    and not origin.query
-                    and not origin.fragment
-                    and not host.username
-                    and not host.password
-                    and not host.path
-                    and not host.query
-                    and not host.fragment
-                    and origin.hostname == host.hostname
-                    and (origin.port or (443 if origin.scheme == "https" else 80))
-                    == (host.port or (443 if origin.scheme == "https" else 80))
-                    and validate_host(host.hostname or "", settings.ALLOWED_HOSTS)
-                    and not scope.get("query_string")
-                )
-            except (ValueError, UnicodeError):
-                pass
-        if not valid:
+        origin = websocket_origin(hosts[0], origins[0]) if len(hosts) == len(origins) == 1 else None
+        if origin is None or scope.get("query_string"):
             await send({"type": "websocket.close", "code": 4403})
             return
+        scope = {**scope, "notification_origin": origin}
         await self.app(scope, receive, send)
 
 
@@ -102,29 +72,64 @@ def inbox_state(user_id, organization_id):
 class NotificationConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
         self.task = None
+        self.auth_task = None
+        self.authenticated = False
+        self.closing = False
+        self.bound_user_id = None
         self.organization_id = self.scope["url_route"]["kwargs"]["organization_id"]
-        if not await self.refresh_authorization():
-            await self.close(code=4403)
+        protocols = self.scope.get("subprotocols", [])
+        self.ticket_mode = protocols == [TICKET_PROTOCOL]
+        if protocols and not self.ticket_mode:
+            await self.close(code=4400)
             return
-        self.last_state = await inbox_state(self.scope["user"].pk, self.organization_id)
-        if self.last_state is None:
+        if self.ticket_mode:
+            self.session_key = None
+            self.auth_deadline = (
+                asyncio.get_running_loop().time() + settings.NOTIFICATION_WS_AUTH_TIMEOUT_SECONDS
+            )
+            await self.accept(subprotocol=TICKET_PROTOCOL)
+            self.auth_task = asyncio.create_task(self.wait_for_auth())
+            return
+        self.session_key = self.scope["session"].session_key
+        if not await self.prepare_state():
             await self.close(code=4403)
             return
         await self.accept()
+        await self.start_watching()
+
+    async def wait_for_auth(self):
+        await asyncio.sleep(max(0, self.auth_deadline - asyncio.get_running_loop().time()))
+        if not self.authenticated:
+            self.closing = True
+            await self.close(code=4408)
+
+    async def prepare_state(self):
+        if not await self.refresh_authorization():
+            return False
+        self.last_state = await inbox_state(self.scope["user"].pk, self.organization_id)
+        return self.last_state is not None
+
+    async def start_watching(self):
+        self.authenticated = True
+        if self.auth_task:
+            self.auth_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self.auth_task
+            self.auth_task = None
         await self.send_json(
             {"type": "notifications.resync", "organization_id": str(self.organization_id)}
         )
         self.task = asyncio.create_task(self.watch())
 
     async def refresh_authorization(self):
-        session_key = self.scope["session"].session_key
-        if not session_key:
+        if not self.session_key:
             return False
-        # A NEW session store prevents a long-lived connection caching logout/revocation.
-        scope = {**self.scope, "session": SessionStore(session_key=session_key)}
-        user = await get_user(scope)
+        user = await database_sync_to_async(session_user)(self.session_key)
+        if user is None or (self.bound_user_id is not None and user.pk != self.bound_user_id):
+            return False
+        self.bound_user_id = user.pk
         self.scope["user"] = user
-        return user.is_authenticated and user.is_active
+        return True
 
     async def watch(self):
         started = timezone.now()
@@ -158,13 +163,59 @@ class NotificationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=1011)
 
     async def receive(self, text_data=None, bytes_data=None, **kwargs):
-        # Read-only protocol: no arbitrary group subscription or mark-read messages.
+        if self.closing:
+            return
+        if self.ticket_mode and not self.authenticated:
+            if text_data is None or len(text_data.encode("utf-8")) > 1024:
+                self.closing = True
+                await self.close(code=1009 if text_data else 4400)
+                return
+            try:
+                data = json.loads(text_data)
+                if (
+                    not isinstance(data, dict)
+                    or set(data) != {"type", "ticket"}
+                    or data["type"] != "authenticate"
+                ):
+                    raise ValueError()
+            except (ValueError, TypeError):
+                self.closing = True
+                await self.close(code=4400)
+                return
+            try:
+                from rest_framework.exceptions import PermissionDenied
+
+                self.session_key, self.bound_user_id = await database_sync_to_async(consume_ticket)(
+                    secret=data["ticket"],
+                    organization_id=self.organization_id,
+                    origin=self.scope["notification_origin"],
+                )
+                if self.closing or asyncio.get_running_loop().time() >= self.auth_deadline:
+                    return
+                if not await self.prepare_state():
+                    raise PermissionDenied()
+                if self.closing or asyncio.get_running_loop().time() >= self.auth_deadline:
+                    return
+            except PermissionDenied:
+                self.closing = True
+                await self.close(code=4403)
+                return
+            except Exception:
+                self.closing = True
+                await self.close(code=1011)
+                return
+            await self.start_watching()
+            return
+        # Once authenticated, no mutations/subscription messages are accepted.
+        self.closing = True
         await self.close(code=4400)
         if self.task:
             self.task.cancel()
 
     async def disconnect(self, close_code):
-        if self.task:
-            self.task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self.task
+        self.closing = True
+        for task in [self.auth_task, self.task]:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task

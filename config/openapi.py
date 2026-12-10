@@ -3,6 +3,8 @@
 from drf_spectacular.openapi import AutoSchema
 from rest_framework.permissions import AllowAny
 
+from config.csrf import api_requires_csrf
+
 ERROR_SCHEMA = {
     "type": "object",
     "description": (
@@ -35,17 +37,17 @@ class PlatformAutoSchema(AutoSchema):
         operation = super().get_operation(path, path_regex, path_prefix, method, registry)
         if operation is None:
             return None
-        unsafe = method.upper() not in {"GET", "HEAD", "OPTIONS", "TRACE"}
+        requires_csrf = api_requires_csrf(type(self.view), method)
         public = any(isinstance(permission, AllowAny) for permission in self.view.get_permissions())
         responses = operation["responses"]
-        if not public or unsafe:
+        if not public or requires_csrf:
             responses.setdefault(
                 "403",
                 error_response(
                     "Missing session, insufficient organization permission, or failed CSRF "
                     "validation. "
-                    "Login/logout CSRF failures may be Django HTML instead of JSON.",
-                    html=unsafe,
+                    "Central CSRF middleware may return Django HTML instead of JSON.",
+                    html=requires_csrf,
                 ),
             )
         parameters = operation.get("parameters", [])
@@ -65,8 +67,8 @@ class PlatformAutoSchema(AutoSchema):
             getattr(self.view, "schema_errors", {}).get(method.lower(), {}).items()
         ):
             responses[str(status)] = error_response(description, retry_after=str(status) == "429")
-        if unsafe:
-            # Anonymous login also requires CSRF; this is NOT an identity/authentication token.
+        if requires_csrf:
+            # Login/public signup opt out explicitly; other unsafe operations retain CSRF.
             alternatives = operation.get("security") or [{}]
             operation["security"] = [{**auth, "csrfAuth": []} for auth in alternatives]
         for parameter in parameters:
