@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 52
+        len(resolved) == 60
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -86,7 +86,7 @@ def test_session_and_csrf_security_matches_runtime(schema):
                 assert "403" in operation["responses"]
             if path.startswith("/health/") or path.endswith("/csrf/"):
                 assert not security
-            elif path.endswith(("/login/", "/register/")):
+            elif path.endswith(("/login/", "/register/", "/invitations/inspect/")):
                 assert security == [{"csrfAuth": []}]
             elif path.endswith("/logout/"):
                 assert {"csrfAuth": []} in security
@@ -370,3 +370,33 @@ def test_self_service_and_identity_schema(schema):
     assert set(org["required"]) == {"name", "idempotency_key"}
     assert "owner_id" not in org["properties"]
     assert set(schema["paths"]["/api/v1/accounts/service-identities/"]) == {"get"}
+
+
+def test_invitation_onboarding_schema_is_strict_and_secrets_are_not_listed(schema):
+    paths = schema["paths"]
+    base = "/api/v1/organizations/{organization_id}/invitations/"
+    assert set(paths[base]) == {"get", "post"}
+    create = body_schema(schema, base, "post")
+    assert set(create["properties"]) == {"user_id", "email", "delivery"}
+    register = body_schema(schema, "/api/v1/invitations/register/", "post")
+    assert set(register["required"]) == {"token", "username", "password", "password_confirm"}
+    assert register["properties"]["token"]["writeOnly"]
+    status = schema["components"]["schemas"]["InvitationStatus"]["properties"]
+    assert "token" not in status and "invitation_url" not in status
+    assert set(paths["/api/v1/invitations/inspect/"]) == {"post"}
+    assert paths["/api/v1/invitations/register/"]["post"]["security"] == [{"csrfAuth": []}]
+    assert paths[base + "{invitation_id}/revoke/"]["post"]["responses"]["204"]
+
+
+def test_official_notice_schema_preserves_private_inbox_and_explicit_reporting(schema):
+    base = "/api/v1/organizations/{organization_id}/notices/"
+    assert set(schema["paths"][base]) == {"get", "post"}
+    assert set(schema["paths"][base + "{notice_id}/"]) == {"get"}
+    assert set(schema["paths"][base + "{notice_id}/receipts/"]) == {"get"}
+    request = body_schema(schema, base, "post")
+    assert set(request["properties"]) == {"title", "body", "idempotency_key", "recipient_ids"}
+    assert "priority" not in request["properties"] and "category" not in request["properties"]
+    assert {"is_pinned", "priority", "notice_id"} <= schema["components"]["schemas"]["Inbox"][
+        "properties"
+    ].keys()
+    assert schema["paths"][base]["post"]["security"] == [{"cookieAuth": [], "csrfAuth": []}]

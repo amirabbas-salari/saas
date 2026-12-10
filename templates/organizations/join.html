@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>پذیرش دعوت سازمان</title></head>
+<body><main><h1>دعوت به سازمان</h1>
+<p>با ادامه، عضویت عادی سازمان را می‌پذیرید؛ این عضویت مجوز خرید یا دسترسی خودکار به محصول نمی‌دهد.</p>
+<button id="inspect" type="button">مشاهدهٔ دعوت</button><p id="status" role="status" aria-live="polite"></p>
+<form id="signup" hidden>{% csrf_token %}<h2>ساخت حساب و عضویت</h2>
+<label>نام کاربری <input name="username" required maxlength="150" autocomplete="username"></label>
+<label>رمز <input name="password" type="password" required maxlength="4096" autocomplete="new-password"></label>
+<label>تکرار رمز <input name="password_confirm" type="password" required maxlength="4096" autocomplete="new-password"></label>
+<button>ساخت حساب و پذیرش دعوت</button></form>
+<form id="signin" hidden><h2>ورود و عضویت با حساب موجود</h2>
+<label>نام کاربری <input name="username" required maxlength="150" autocomplete="username"></label>
+<label>رمز <input name="password" type="password" required maxlength="4096" autocomplete="current-password"></label>
+<button>ورود و پذیرش دعوت</button></form>
+<button id="accept" type="button" hidden>پذیرش دعوت با حساب واردشدهٔ فعلی</button>
+<p><a href="{% url 'swagger-ui' %}">مستندات API</a></p>
+</main>
+<script>
+"use strict";
+const token = new URLSearchParams(location.hash.slice(1)).get("token");
+// Keep secret in memory only, not URL/history, storage, query or third-party resources.
+history.replaceState(null, "", location.pathname);
+const status = document.getElementById("status");
+const csrfName = "{{ csrf_cookie_name|default:'csrftoken'|escapejs }}";
+function csrf() { const value = document.cookie.split(";").map(x => x.trim()).find(x => x.startsWith(csrfName + "=")); return value ? decodeURIComponent(value.slice(csrfName.length+1)) : ""; }
+async function post(url, data) {
+  const response = await fetch(url, {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json", "X-CSRFToken": csrf()}, body: JSON.stringify(data)});
+  if (!response.ok) {
+    let code = ""; try { code = (await response.json()).code || ""; } catch (_) {}
+    throw new Error(code === "invitation_login_required" ? "این دعوت نیازمند ورود با حساب دعوت‌شده است." : "عملیات انجام نشد. اعتبار دعوت، اطلاعات ورودی و محدودیت تلاش را بررسی کنید.");
+  }
+  return response.status === 204 ? null : response.json();
+}
+function done() { status.textContent = "عضویت انجام شد. برای استفاده از APIها در صورت نیاز وارد حساب شوید."; for (const id of ["signup", "signin", "accept", "inspect"]) document.getElementById(id).hidden = true; }
+async function guarded(action) { try { await action(); } catch (e) { status.textContent = e.message; } }
+document.getElementById("inspect").onclick = () => guarded(async () => {
+  if (!token) throw new Error("لینک دعوت موجود نیست؛ لینک اصلی را دوباره باز کنید.");
+  const info = await post("{% url 'invitation-inspect' %}", {token});
+  status.textContent = "دعوت به سازمان: " + info.organization_name;
+  document.getElementById("signup").hidden = !info.registration_allowed;
+  document.getElementById("signin").hidden = false;
+  document.getElementById("accept").hidden = false;
+});
+document.getElementById("signup").onsubmit = event => { event.preventDefault(); const form = event.currentTarget; guarded(async () => { const data = Object.fromEntries(new FormData(form)); delete data.csrfmiddlewaretoken; await post("{% url 'invitation-register' %}", {...data, token}); form.reset(); done(); }); };
+document.getElementById("signin").onsubmit = event => { event.preventDefault(); const form = event.currentTarget; guarded(async () => { await post("{% url 'accounts:login' %}", Object.fromEntries(new FormData(form))); form.reset(); await post("{% url 'invitation-accept' %}", {token}); done(); }); };
+document.getElementById("accept").onclick = () => guarded(async () => { await post("{% url 'invitation-accept' %}", {token}); done(); });
+</script></body></html>

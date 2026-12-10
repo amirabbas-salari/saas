@@ -12,16 +12,28 @@ from .backends import _client_address, _key, _locked_bucket
 
 
 def charge_attempt(*, request, operation):
-    if operation not in {"registration", "organization"}:
+    if operation not in {
+        "registration",
+        "organization",
+        "invitation",
+        "invitation_public",
+        "notice",
+    }:
         raise ValueError("Unknown onboarding operation")
-    limit = (
-        settings.ACCOUNTS_REGISTRATION_IP_LIMIT
-        if operation == "registration"
-        else settings.ACCOUNTS_ORGANIZATION_USER_LIMIT
-    )
+    limit = {
+        "notice": settings.NOTICE_SEND_USER_LIMIT,
+        "registration": settings.ACCOUNTS_REGISTRATION_IP_LIMIT,
+        "organization": settings.ACCOUNTS_ORGANIZATION_USER_LIMIT,
+        "invitation": settings.INVITATION_ISSUE_USER_LIMIT,
+        "invitation_public": settings.INVITATION_PUBLIC_IP_LIMIT,
+    }[operation]
     if type(limit) is not int or limit < 1:
         raise ValueError("Invalid onboarding limit")
-    identity = _client_address(request) if operation == "registration" else str(request.user.pk)
+    identity = (
+        _client_address(request)
+        if operation in {"registration", "invitation_public"}
+        else str(request.user.pk)
+    )
     window = timedelta(seconds=settings.ACCOUNTS_ONBOARDING_WINDOW_SECONDS)
     # Caller must run outside its business transaction; failed validation still costs an attempt.
     with transaction.atomic():

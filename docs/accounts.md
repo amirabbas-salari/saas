@@ -195,3 +195,11 @@ migration جدید فقط مدل‌های accounts را تغییر می‌دهد
 POST register با CSRF و محدودیت DB تلاش، حساب عادی فعال می‌سازد؛ login جدا لازم است.
 GET service-identities فقط نگاشت خود کاربر را می‌دهد، نه احراز هویت HiFlow. جزئیات، ورودی‌ها و
 تغییر ایجاد سازمان در [راهنمای onboarding](onboarding-and-identities.md) آمده است.
+
+## ثبت‌نام از دعوت
+
+ثبت‌نام عمومی سه‌فیلدی تغییری نکرده و خودکار عضو سازمانی نمی‌شود. مسیر جداگانه
+`/api/v1/invitations/register/` با دعوت معتبر، ساخت حساب و عضویت member همان سازمان را
+اتمیک انجام می‌دهد؛ login خودکار ندارد و قواعد username/password همان register_user است.
+مدرک ایمیل فقط در دعوت ایمیلیِ تحویل‌داده‌شده به مقصد قابل ایجاد است، نه تطبیق User.email.
+[قرارداد کامل](invitation-onboarding.md).

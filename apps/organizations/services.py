@@ -1,17 +1,12 @@
-import hashlib
-import secrets
-from datetime import timedelta
-
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from apps.integrations.services import record_change
 from config.exceptions import DomainError
 
-from .models import Invitation, Membership, MembershipPermission, Organization
+from .models import Membership, MembershipPermission, Organization
 from .policy import ALL_PERMISSIONS, PlatformPermission, permissions_for_role
 from .selectors import effective_permissions, membership_for
 
@@ -158,72 +153,16 @@ def set_membership_access(*, actor, organization_id, membership_id, role, overri
     return target
 
 
-@transaction.atomic
 def invite_existing_user(*, actor, organization_id, user_id):
-    org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
-    membership_for(user=actor, organization_id=org.id, permission=PlatformPermission.MEMBERS_INVITE)
-    user = get_object_or_404(get_user_model(), pk=user_id, is_active=True)
-    if Membership.objects.filter(organization=org, user=user, is_active=True).exists():
-        raise DomainError("already_member", "User is already an active member.")
-    now = timezone.now()
-    Invitation.objects.filter(
-        organization=org,
-        invited_user=user,
-        accepted_at=None,
-        revoked_at=None,
-    ).update(revoked_at=now)
-    token = secrets.token_urlsafe(32)
-    invitation = Invitation.objects.create(
-        organization=org,
-        invited_user=user,
-        token_digest=hashlib.sha256(token.encode()).hexdigest(),
-        expires_at=now + timedelta(days=7),
-    )
-    record_change(
-        organization=org,
-        actor=actor,
-        action="invitation.created",
-        target_id=invitation.id,
-        payload={"user_id": str(user.id)},
-    )
-    return invitation, token  # Only once to the authorized inviter; never log the token.
+    from .invitations import create_invitation
+
+    return create_invitation(actor=actor, organization_id=organization_id, user_id=user_id)
 
 
-@transaction.atomic
 def accept_invitation(*, actor, token):
-    if not actor.is_authenticated or not actor.is_active:
-        raise PermissionDenied()
-    digest = hashlib.sha256(token.encode()).hexdigest()
-    candidate = get_object_or_404(Invitation, token_digest=digest, invited_user=actor)
-    org = Organization.objects.select_for_update().get(pk=candidate.organization_id)
-    invitation = get_object_or_404(
-        Invitation,
-        pk=candidate.pk,
-        accepted_at=None,
-        revoked_at=None,
-        expires_at__gt=timezone.now(),
-    )
-    membership, created = Membership.objects.get_or_create(
-        organization=org,
-        user=actor,
-        defaults={"role": Membership.Role.MEMBER},
-    )
-    if not created:
-        if membership.is_active:
-            raise DomainError("already_member", "User is already an active member.")
-        membership.role, membership.is_active = Membership.Role.MEMBER, True
-        membership.save(update_fields=["role", "is_active"])
-    membership.permission_overrides.all().delete()
-    invitation.accepted_at = timezone.now()
-    invitation.save(update_fields=["accepted_at"])
-    record_change(
-        organization=org,
-        actor=actor,
-        action="invitation.accepted",
-        target_id=invitation.id,
-        payload={"user_id": str(actor.id), "membership_id": str(membership.id)},
-    )
-    return membership
+    from .invitations import accept
+
+    return accept(actor=actor, token=token)
 
 
 @transaction.atomic

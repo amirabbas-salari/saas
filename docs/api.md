@@ -5,7 +5,7 @@ Interactive Swagger UI: `GET /api/docs` (public; no login or redirect required).
 Machine-readable OpenAPI: `GET /api/v1/schema/` (public; no login required).
 Schema is also generated/validated in CI; it is not a claim of a completed product API.
 Business endpoints require an authenticated Django session. Health checks and the accounts
-CSRF/register/login/logout endpoints allow anonymous callers; unsafe methods still enforce CSRF.
+CSRF/register/login/logout endpoints and invitation inspect/register allow anonymous callers; unsafe methods still enforce CSRF.
 The accounts module is detailed in [accounts.md](accounts.md); organization-scoped access and
 invitation-only enrollment are detailed in [organization-access.md](organization-access.md).
 An identity without active membership can manage its account/accept invitations but cannot use business data.
@@ -32,7 +32,7 @@ No permissive CORS or cross-product cookie sharing is configured.
 
 Both schema and UI are public and non-cacheable. This exposes API documentation only, not
 private account/organization data. Business API permissions and CSRF enforcement are unchanged.
-All **46 API paths / 52 method operations**, including `/api/v1/me/` aliases and both health
+All **49 API paths / 56 method operations**, including `/api/v1/me/` aliases and both health
 checks, are documented. HTML `/admin/` and `/api-auth/` pages, automatic HEAD/OPTIONS, and the
 schema/UI delivery routes are not business operations in OpenAPI.
 
@@ -100,8 +100,11 @@ pytest tests/test_openapi.py -q
 | GET | `/api/v1/organizations/{org}/sections/` | Organization license status only; sections.view |
 | GET | `/api/v1/organizations/{org}/entitlement-sync/` | Owner-only blocked_mapping/pending/acknowledged revisions |
 | PATCH | `/api/v1/organizations/{org}/memberships/{membership}/` | Explicit role + active state |
-| POST | `/api/v1/organizations/{org}/invitations/` | Invite existing user; one-time token |
-| POST | `/api/v1/invitations/accept/` | Target user accepts token |
+| GET, POST | `/api/v1/organizations/{org}/invitations/` | members.invite: list status / issue user-bound link, open link, or queued email |
+| POST | `/api/v1/organizations/{org}/invitations/{invitation_id}/revoke/` | members.invite; idempotently revoke unaccepted invitation |
+| POST | `/api/v1/invitations/inspect/` | Public + CSRF + IP budget; token in body, inspect without consuming |
+| POST | `/api/v1/invitations/register/` | Public + CSRF + IP budget; atomically create ordinary user, member membership and consume invitation |
+| POST | `/api/v1/invitations/accept/` | Signed-in user accepts valid link; user/email targets enforced |
 | GET | `/api/v1/products/` | Global catalog metadata; at least one active organization membership |
 | GET | `/api/v1/products/{product_id}/` | Product detail with nested features; same membership gate |
 | GET | `/api/v1/products/{product_id}/features/` | Paginated product features; unknown product returns 404 |
@@ -132,9 +135,15 @@ Organization self-service POST is enabled for active authenticated users; caller
 `provision_organization` remains permission-gated for administrative creation. See [onboarding and identities](onboarding-and-identities.md).
 PATCH membership requires both `{"role": "member", "is_active": false}` and members.manage;
 role changes additionally require access.manage. Reactivation requires a fresh invitation, not PATCH.
-Issue invitation (members.invite): `{"user_id": "<existing-user-uuid>"}`.
-Accept invitation: `{"token": "<one-time-token>"}`; do not put tokens in query strings.
-Invitation issuance returns `id`, `token`, `expires_at`; it does NOT send an email.
+Issue invitation (members.invite): `{"user_id":"<existing-user-uuid>"}` preserves the user-bound flow;
+`{"delivery":"link"}` creates a deliberately transferable single-use signup/join link;
+`{"email":"recipient@example.com","delivery":"email"}` queues email and returns NO token/link.
+Email delivery requires configured SMTP/origin and scheduled mail worker; 201/queued is not sent.
+Accept invitation: `{"token":"<one-time-token>"}` in POST body, never query strings.
+Signup-and-join: POST `/api/v1/invitations/register/` with token, username, password,
+password_confirm. Returns user + member membership atomically; does not log in automatically.
+GET `/join/` is a public landing form, not a membership mutation; links carry token in fragment.
+See [invitation onboarding, trust model, SMTP and rollout](invitation-onboarding.md).
 Seat routes are retired (404); no central product-user assignment API remains.
 Invitations and organization creation do not allocate seats.
 
@@ -187,7 +196,7 @@ errors rather than claiming a uniform error envelope across all errors.
 ```
 
 Current types: `organization.created`, `membership.changed`, `invitation.created`,
-`invitation.accepted`, `membership.access_changed`, `entitlement.provisioned`, `entitlement.revoked`,
+`invitation.accepted`, `invitation.revoked`, `membership.access_changed`, `entitlement.provisioned`, `entitlement.revoked`,
 `commercial.entitlements_changed`, `entitlement.extended`, `billing.order_created`, `billing.order_cancelled`,
 `billing.payment_confirmed`. These describe implemented foundation changes, not final HiFlow integration contracts.
 Event versions are per organization, not per seat. No tokens/passwords are emitted.
@@ -195,7 +204,7 @@ RabbitMQ transport and operator workers are implemented; see [integrations.md](i
 for confirms, bounded outbox retry, quarantine, controlled replay and ordered local consumers.
 A real product handler and snapshot/reconciliation are not wired, and no public message-ingress
 or introspection endpoint is exposed. No new HTTP route was added for the broker; the current
-46 paths / 52 operations remain covered by Swagger. Local real-broker validation is pending CI.
+49 paths / 56 operations remain covered by Swagger. Local real-broker validation is pending CI.
 
 
 ## Product usage credits
@@ -234,3 +243,13 @@ old seat helpers fail closed with 410. `seats.view` migrates to `entitlements.vi
 `seats.manage` has no effect and is not accepted. Existing rows/history are preserved.
 `entitlement-sync/` is read-only; no HTTP ack endpoint. Broker confirmation is not product apply.
 See [the authoritative contract and rollout](commercial-boundary.md).
+
+
+## به‌روزرسانی ابلاغیه رسمی
+
+Notifications اکنون `official_notice` الزامی با اولویت بالا و پین تا خواندن دارد. مجوز
+`notices.send` برای owner/admin پیش‌فرض و برای سایر اعضا قابل اعطا با override است؛ همان مجوز
+فقط گزارش خواندن ابلاغیه‌های سازمان را باز می‌کند، نه صندوق خصوصی دیگران. API انتشار و
+گزارش زیر `/api/v1/organizations/{organization_id}/notices/` است؛ جزئیات، حدود audience،
+idempotency و rollback در [قرارداد Notifications](notifications.md). رویداد `notice.sent`
+فقط recipient_count دارد؛ consumer allowlist باید به‌روز باشد. read اثبات حقوقی نیست.

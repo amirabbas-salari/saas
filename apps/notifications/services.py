@@ -48,7 +48,7 @@ def emit_notification(
         or not isinstance(source, str)
         or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,79}", source)
         or not isinstance(category, str)
-        or category not in Category.values
+        or category not in {Category.ACTIVITY, Category.ADMINISTRATIVE}
         or not _text(title, MAX_TITLE_LENGTH)
         or not _text(body, MAX_BODY_LENGTH, multiline=True)
     ):

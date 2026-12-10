@@ -2,6 +2,55 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
+## ابلاغیه رسمی — آخرین اجرا
+
+- کل مجموعه همراه با تغییرات دعوت قبلی: SQLite **۸۷۲ موفق، ۵۳ skip**؛ PostgreSQL واقعی موقت
+  **۹۲۱ موفق، ۴ skip**. چهار skip PostgreSQL: guard مخصوص SQLite و سه تست live RabbitMQ.
+- ۴۵ تست جدیدِ غیررقابتی شامل schema و migration، و پنج رقابت PostgreSQL برای ارسال تکراری،
+  تعارض کلید، تعلیق گیرنده، لغو مجوز فرستنده و ثبت هم‌زمان اولین read موفق شدند.
+- مجوز پیش‌فرض owner/admin، اعطا/لغو جزئی، منع staff bypass، scope سازمان، خصوصی‌ماندن صندوق
+  معمولی، audience انتخابی/همه فعال‌ها و سقف ۵۰۰، snapshot ثابت، pin/priority، اولین read،
+  pagination، plain-text، CSRF و بودجه ورودی نامعتبر آزموده شدند.
+- مهاجرت SQLite از schema قبلی با پیام/ترجیح/read/override موجود و برگشت بدون انتشار رسمی
+  آزموده شد؛ PostgreSQL مجموعه کامل را از migrationها ساخت. downgrade بعد از انتشار رسمی
+  نیازمند برنامه داده/بکاپ است، نه حذف خودکار ابلاغیه‌ها.
+- Ruff check/format: **۱۸۱ فایل**؛ system check، migration drift، pip check، git diff --check
+  و OpenAPI با validate/fail-on-warn موفق: **۵۲ مسیر / ۶۰ عملیات**.
+- UI جدید صندوق/گزارش، SMTP واقعی، RabbitMQ زنده، deploy و migrate دیتابیس عملیاتی انجام نشده‌اند.
+  read صرفاً ثبت اقدام کاربر است و اثبات حقوقی نیست. هیچ commit یا push جدیدی انجام نشده است.
+
+## دعوت ایمیلی/لینک دستی، signup+member و خرید owner-only — اجرای پیش از ابلاغیه
+
+- SQLite: **۸۲۷ موفق، ۴۸ skip**؛ PostgreSQL واقعی موقت: **۸۷۱ موفق، ۴ skip**.
+  چهار skip روی PostgreSQL فقط guard مخصوص SQLite و سه تست live RabbitMQ هستند.
+- خرید فقط owner: همه نقش‌های غیرمالک حتی با تمام overrideها و نیز admin دارای staff/superuser
+  در POST سفارش 403 می‌گیرند؛ service هم آن را رد می‌کند. دعوت‌شدهٔ جدید member است و خرید نمی‌تواند.
+- دعوت قدیمی user_id حفظ؛ open link یک‌بارمصرف برای signup یا حساب موجود؛ ایمیل queued بدون
+  افشای secret به دعوت‌کننده؛ هیچ تطبیق خودکاری با User.email تأییدنشده وجود ندارد.
+- ثبت‌نام+عضویت+مصرف دعوت+مدرک ایمیل+audit/outbox اتمیک؛ رمز خراب، username تکراری، شکست
+  رویداد یا دعوت نامعتبر هیچ حساب/عضویت ناقصی نمی‌گذارد. نقش/override قبلی احیا نمی‌شود.
+- مدرک ایمیل فقط از token ایمیلی و یکتا میان حساب‌ها؛ مقصد ازقبل تأییدشده نیازمند login است.
+  resend، revoke تکراری، revoke بعد از accept، انقضا، فهرست tenant-safe بدون secret، no-store،
+  عدم bypass و درخواست‌های CSRF/Origin نامعتبر و budget ورودی خراب آزموده شدند.
+- worker با backend حافظه‌ای، backoff/حد تلاش، خطای sanitizeشده، عدم ارسال دعوت نامعتبر،
+  چرخش کلید، queue اتمیک و عدم ارسال تکراری job موفق تست شد؛ هیچ SMTP بیرونی یا تحویل inbox
+  در این محیط آزموده نشده. sent صرفاً پذیرش mail backend است و queued موفقیت ارسال نیست.
+- پنج رقابت PostgreSQL: دو signup یک token؛ revoke/signup؛ accept/signup؛ دو org و یک ایمیل؛
+  دو worker و یک job. در رقابت claim ایمیل، بازنده هیچ حساب نیمه‌کاره‌ای باقی نمی‌گذارد.
+- migration smoke جداگانه SQLite از org0005 به latest، دعوت قبلی را با همان user/digest/time
+  و kind=user حفظ می‌کند و mail/verified identity جعلی نمی‌سازد. migrationها در تست کامل PG
+  از صفر اجرا شدند؛ DB توسعه با migrate دست‌کاری نشد.
+- صفحهٔ عمومی `/join/` با fragment token، حذف URL از history، no-referrer، بدون منبع ثالث و
+  بدون تغییر عضویت در GET آزموده شد. اسکریپت **واقعی renderشده** با Node harness اجرا شد:
+  inspect، signup، login+accept، CSRF چرخیده و secret فقط در POST body. این تست browser E2E نیست.
+- OpenAPI: **۴۹ مسیر / ۵۶ عملیات**؛ سه مسیر تازه و GET invitations با success/error/permissions
+  مستند؛ schema generation با validate/fail-on-warn، پوشش resolver/method و secret writeOnly موفق.
+- Ruff lint/format **۱۷۶ فایل**، system check، migration drift، dependency check و diff check موفق.
+- قرارداد، مقایسه با Auth0/GitHub و راه‌اندازی SMTP/worker در [invitation-onboarding.md](invitation-onboarding.md).
+  ساختار SMTP در env نمونه بدون credential واقعی است؛ ارسال پیش‌فرض غیرفعال و حالت تنظیم‌نشده 503 است.
+- HiFlow/SSO تغییر نکرد؛ Notifications همچنان in-app است. CI، Docker، مرورگر واقعی، SMTP واقعی،
+  deliverability، تست بار یا آماده‌بودن production از این نتایج استنتاج نمی‌شود.
+
 ## دسترسی عمومی Swagger — آخرین تغییر
 
 - UI در `/api/docs` و OpenAPI در `/api/v1/schema/` بدون نشست 200 می‌دهند؛ redirect ورود حذف شد.

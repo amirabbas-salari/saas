@@ -172,3 +172,16 @@ python manage.py spectacular --validate --fail-on-warn --file /tmp/openapi.yaml
 ```
 
 هر دو API و تمام query parameterها/خطاهای 400/403/404 در Swagger `/api/docs` مستندند.
+
+ابطال دعوت با `invitation.revoked` ثبت می‌شود؛ metadata آن خالی است. دعوت ایمیلی جدید ممکن است
+در invitation.created هنوز user_id نداشته باشد؛ ایمیل، لینک و secret هرگز در audit/outbox نوشته نمی‌شوند.
+
+
+## به‌روزرسانی ابلاغیه رسمی
+
+Notifications اکنون `official_notice` الزامی با اولویت بالا و پین تا خواندن دارد. مجوز
+`notices.send` برای owner/admin پیش‌فرض و برای سایر اعضا قابل اعطا با override است؛ همان مجوز
+فقط گزارش خواندن ابلاغیه‌های سازمان را باز می‌کند، نه صندوق خصوصی دیگران. API انتشار و
+گزارش زیر `/api/v1/organizations/{organization_id}/notices/` است؛ جزئیات، حدود audience،
+idempotency و rollback در [قرارداد Notifications](notifications.md). رویداد `notice.sent`
+فقط recipient_count دارد؛ consumer allowlist باید به‌روز باشد. read اثبات حقوقی نیست.

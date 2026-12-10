@@ -183,3 +183,22 @@ DEFAULT_EXCEPTION_REPORTER_FILTER = "config.exceptions.PlatformExceptionReporter
 ACCOUNTS_ONBOARDING_WINDOW_SECONDS = 3600
 ACCOUNTS_REGISTRATION_IP_LIMIT = 10
 ACCOUNTS_ORGANIZATION_USER_LIMIT = 20
+
+# Invitation links always use this operator-controlled origin, never the request Host.
+# Empty origin supports relative manual links; email delivery needs explicit HTTPS origin.
+INVITATION_PUBLIC_BASE_URL = os.environ.get("INVITATION_PUBLIC_BASE_URL", "")
+INVITATION_EMAIL_ENABLED = os.environ.get("INVITATION_EMAIL_ENABLED", "0") == "1"
+INVITATION_EMAIL_MAX_ATTEMPTS = 5
+INVITATION_ISSUE_USER_LIMIT = 50
+INVITATION_PUBLIC_IP_LIMIT = 30
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "")
+
+NOTICE_SEND_USER_LIMIT = 20
