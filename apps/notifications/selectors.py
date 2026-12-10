@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db.models import Case, IntegerField, Value, When
 from rest_framework.exceptions import ValidationError
 
@@ -34,10 +36,10 @@ def inbox_for(*, user, organization_id):
 
 def filtered_inbox(*, user, organization_id, params):
     queryset = inbox_for(user=user, organization_id=organization_id)
-    unknown = set(params) - {"page", "unread", "category"}
+    unknown = set(params) - {"page", "unread", "category", "product_id"}
     if unknown or any(len(params.getlist(key)) != 1 for key in params):
         raise ValidationError(
-            {"query": ["Only single-valued page, unread and category are allowed."]}
+            {"query": ["Only single-valued page, unread, category and product_id are allowed."]}
         )
     if "unread" in params:
         if params["unread"] not in {"true", "false"}:
@@ -47,6 +49,12 @@ def filtered_inbox(*, user, organization_id, params):
         if params["category"] not in Category.values:
             raise ValidationError({"category": ["Unknown notification category."]})
         queryset = queryset.filter(notification__category=params["category"])
+    if "product_id" in params:
+        try:
+            product_id = UUID(params["product_id"])
+        except (ValueError, TypeError):
+            raise ValidationError({"product_id": ["Expected a UUID."]}) from None
+        queryset = queryset.filter(notification__product_id=product_id)
     return queryset
 
 

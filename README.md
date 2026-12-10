@@ -199,7 +199,7 @@ export DJANGO_SETTINGS_MODULE=config.settings.production
 python manage.py check --deploy
 python manage.py migrate --noinput  # release job، نه در شروع هر worker
 python manage.py collectstatic --noinput
-gunicorn config.wsgi:application --bind 0.0.0.0:8000
+daphne -b 0.0.0.0 -p 8000 config.asgi:application
 ```
 
 staticfiles باید توسط reverse proxy/storage سرو شود؛ Gunicorn فایل ادمین را سرو نمی‌کند.
@@ -211,3 +211,12 @@ TLS باید جلوی سرویس باشد؛ تنظیم proxy header فقط پس 
 برای تغییرات accounts، `migrate` را اجرا کنید؛ کاربران نسخه قبلی باید دوباره وارد شوند.
 پس از accounts، سیاست تأییدشده عضویت دعوت‌محور و مجوزهای پلتفرم نیز متصل شده است.
 جزئیات در [راهنمای accounts](docs/accounts.md) و [مجوزهای سازمانی](docs/organization-access.md) آمده است.
+
+
+## اعلان زنده و مدیریت مرکزی
+
+WebSocket احرازهویت‌شدهٔ اعلان‌ها با ASGI/Daphne اضافه شد؛ کانال فقط سیگنال بازیابی صندوق
+است و مرجع داده HTTP API می‌ماند. انتشار اعلان عادی/ابلاغیه و مخاطبان mapped یک سرویس،
+مجوزهای scoped در me، انتقال مالکیت سازمان/پلتفرم و مدیر سرویس در هر دو سطح افزوده شده‌اند.
+[قرارداد، APIها، راه‌اندازی و محدودیت‌ها](docs/realtime-and-governance.md).
+اجرای WSGI به‌تنهایی WebSocket ندارد؛ RabbitMQ هیچ اتصال یا credential فرانت‌اندی ندارد.

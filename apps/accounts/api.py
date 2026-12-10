@@ -18,6 +18,7 @@ from .serializers import (
     CSRFSerializer,
     LoginResponseSerializer,
     LoginSerializer,
+    MeSerializer,
     OrganizationContextSerializer,
     PasswordChangeSerializer,
     ProfileUpdateSerializer,
@@ -136,16 +137,16 @@ class LogoutView(AccountView):
     ),
 )
 class MeView(AccountView):
-    @extend_schema(responses=UserSerializer)
+    @extend_schema(responses=MeSerializer)
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        return Response(MeSerializer(request.user).data)
 
-    @extend_schema(request=ProfileUpdateSerializer, responses=UserSerializer)
+    @extend_schema(request=ProfileUpdateSerializer, responses=MeSerializer)
     def patch(self, request):
         serializer = ProfileUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = update_profile(actor=request.user, changes=serializer.validated_data)
-        return Response(UserSerializer(user).data)
+        return Response(MeSerializer(user).data)
 
 
 @method_decorator(

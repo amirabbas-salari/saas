@@ -2,7 +2,30 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## ابلاغیه رسمی — آخرین اجرا
+## WebSocket، انتشار سرویس و حاکمیت — آخرین اجرا
+
+- کل مجموعه: SQLite **۹۳۰ موفق، ۵۹ skip**؛ PostgreSQL واقعی موقت **۹۸۵ موفق، ۴ skip**.
+  skipهای PostgreSQL فقط guard مخصوص SQLite و سه تست live RabbitMQ هستند.
+- ۲۴ تست ASGI WebSocket: نشست واقعی cookie، Origin/Host/query سخت‌گیرانه، منع ناشناس و staff
+  bypass، تغییر commitشده، rollback، read صریح، preferences/suppression، جداسازی گیرندگان،
+  چند اتصال، reconnect/resync، logout/session_version/تعلیق/غیرفعال‌سازی و TLS-terminating proxy.
+- شش رقابت PostgreSQL جدید: دو انتقال مالکیت پلتفرم، دو انتقال سازمان، انتشار تکراری، تعارض
+  انتشار، ارسال در برابر لغو مدیر سراسری و ارسال در برابر تعلیق گیرنده موفق شدند.
+- آزمون‌های governance و dispatch برای password/CSRF/budget، rollback نقش‌ها/مالکیت، bootstrap
+  یک‌باره، عدم staff escalation، مدیران دو سطح، لغو نقش غیرفعال، me و override، عادی/رسمی،
+  حریم خصوصی read، چندtenant، mapping، idempotency و سقف ۵۰۰ موفق شدند.
+- migration قدیمی با داده اعلان/ترجیح/read ارتقا یافت: product/dispatch برای داده قبلی null،
+  مالک مرکزی خودکار ساخته نشد و reverse permissionهای جدید بدون نقض constraint آزموده شد.
+- Ruff check/format: **۱۹۸ فایل**؛ Django check، migration drift، dependency check و git diff
+  whitespace check موفق. OpenAPI validate/fail-on-warn: **۶۰ مسیر / ۷۳ عملیات HTTP**.
+  مسیر WebSocket در سند قرارداد جداست، نه operation جعلی HTTP در OpenAPI.
+- کانال WebSocket این نسخه از sampling دیتابیس با فاصله پیش‌فرض ۳ ثانیه استفاده می‌کند؛
+  broker-driven push نیست. ارسال سرویس فقط مخاطبان mapped مرکزی و حداکثر ۵۰۰ تحویل user/org
+  در هر انتشار را پوشش می‌دهد؛ کاربران remote ناشناخته یا اتصال داخل UI واقعی HiFlow ادعا نمی‌شوند.
+- UI جدید، تست مرورگر و شبکه/proxy واقعی، load-test، Docker build، live RabbitMQ، استقرار و
+  migration عملیاتی انجام نشده‌اند. هیچ commit/push یا تغییر وضعیت PR در این مرحله انجام نشد.
+
+## ابلاغیه رسمی — اجرای پیش از WebSocket
 
 - کل مجموعه همراه با تغییرات دعوت قبلی: SQLite **۸۷۲ موفق، ۵۳ skip**؛ PostgreSQL واقعی موقت
   **۹۲۱ موفق، ۴ skip**. چهار skip PostgreSQL: guard مخصوص SQLite و سه تست live RabbitMQ.

@@ -18,10 +18,12 @@ def charge_attempt(*, request, operation):
         "invitation",
         "invitation_public",
         "notice",
+        "governance",
     }:
         raise ValueError("Unknown onboarding operation")
     limit = {
         "notice": settings.NOTICE_SEND_USER_LIMIT,
+        "governance": settings.GOVERNANCE_USER_LIMIT,
         "registration": settings.ACCOUNTS_REGISTRATION_IP_LIMIT,
         "organization": settings.ACCOUNTS_ORGANIZATION_USER_LIMIT,
         "invitation": settings.INVITATION_ISSUE_USER_LIMIT,

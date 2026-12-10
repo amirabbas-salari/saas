@@ -93,6 +93,10 @@ def change_membership(*, actor, organization_id, membership_id, role, is_active)
     # No stale grants when demoting or later re-inviting a suspended member.
     if role_changed or not is_active:
         target.permission_overrides.all().delete()
+    if not is_active:
+        from apps.controlplane.models import OrganizationServiceManager
+
+        OrganizationServiceManager.objects.filter(membership=target).delete()
     record_change(
         organization=org,
         actor=actor,

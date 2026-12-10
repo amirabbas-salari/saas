@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import SecurityEvent, User
@@ -90,3 +91,38 @@ class RegistrationSerializer(StrictSerializer):
     password_confirm = serializers.CharField(
         max_length=4096, write_only=True, trim_whitespace=False
     )
+
+
+class PlatformAccessSerializer(serializers.Serializer):
+    is_owner = serializers.BooleanField()
+    permissions = serializers.ListField(child=serializers.CharField())
+    django_permissions = serializers.ListField(child=serializers.CharField())
+    managed_service_ids = serializers.ListField(child=serializers.UUIDField())
+
+
+class OrganizationAccessSerializer(serializers.Serializer):
+    organization_id = serializers.UUIDField()
+    role = serializers.CharField()
+    permissions = serializers.ListField(child=serializers.CharField())
+    can_transfer_ownership = serializers.BooleanField()
+    can_manage_service_managers = serializers.BooleanField()
+    managed_service_ids = serializers.ListField(child=serializers.UUIDField())
+
+
+class AccessSerializer(serializers.Serializer):
+    platform = PlatformAccessSerializer()
+    organizations = OrganizationAccessSerializer(many=True)
+
+
+class MeSerializer(UserSerializer):
+    access = serializers.SerializerMethodField()
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + ["access"]
+        read_only_fields = fields
+
+    @extend_schema_field(AccessSerializer)
+    def get_access(self, obj):
+        from .access import access_for
+
+        return AccessSerializer(access_for(obj)).data

@@ -30,6 +30,9 @@ from .serializers import (
         ),
         parameters=[
             OpenApiParameter(
+                "product_id", str, description="Filter own inbox by originating product UUID."
+            ),
+            OpenApiParameter(
                 "category", str, description="activity, administrative, official_notice"
             ),
             OpenApiParameter(
