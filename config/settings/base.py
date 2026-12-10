@@ -8,6 +8,8 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 DEBUG = False
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
 INSTALLED_APPS = [
+    "daphne",
+    "apps.controlplane",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -129,6 +131,7 @@ SPECTACULAR_SETTINGS = {
         }
     },
     "TAGS": [
+        {"name": "Governance", "description": "Ownership and service managers."},
         {
             "name": "Service identities",
             "description": "Read-only central-side product identity mappings.",
@@ -202,3 +205,10 @@ EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "")
 
 NOTICE_SEND_USER_LIMIT = 20
+
+ASGI_APPLICATION = "config.asgi.application"
+NOTIFICATION_WS_INTERVAL_SECONDS = 3
+GOVERNANCE_USER_LIMIT = 10
+NOTIFICATION_WS_MAX_SECONDS = 3600
+# Allow insecure WebSocket origins only for explicit local/test operation, never production.
+NOTIFICATION_WS_ALLOW_HTTP = False

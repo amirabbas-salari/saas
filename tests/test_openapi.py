@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 60
+        len(resolved) == 73
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -400,3 +400,23 @@ def test_official_notice_schema_preserves_private_inbox_and_explicit_reporting(s
         "properties"
     ].keys()
     assert schema["paths"][base]["post"]["security"] == [{"cookieAuth": [], "csrfAuth": []}]
+
+
+def test_governance_dispatch_and_me_are_documented_with_scoped_access(schema):
+    assert "access" in schema["components"]["schemas"]["Me"]["properties"]
+    assert "access" not in body_schema(schema, "/api/v1/me/", "patch")["properties"]
+    for path in [
+        "/api/v1/platform/ownership/transfer/",
+        "/api/v1/organizations/{organization_id}/ownership/transfer/",
+    ]:
+        body = body_schema(schema, path, "post")
+        assert body["properties"]["current_password"]["writeOnly"] is True
+        assert schema["paths"][path]["post"]["security"] == [{"cookieAuth": [], "csrfAuth": []}]
+    for path in [
+        "/api/v1/platform/products/{product_id}/managers/",
+        "/api/v1/organizations/{organization_id}/products/{product_id}/managers/",
+    ]:
+        assert set(schema["paths"][path]) == {"get", "put"}
+    path = "/api/v1/organizations/{organization_id}/notification-dispatches/"
+    props = body_schema(schema, path, "post")["properties"]
+    assert "category" in props and "is_official" not in props

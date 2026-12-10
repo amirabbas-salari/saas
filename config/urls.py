@@ -13,6 +13,7 @@ from apps.billing.api import (
     SubscriptionListView,
 )
 from apps.catalog.api import FeatureDetailView, FeatureListView, ProductDetailView, ProductListView
+from apps.controlplane.api import OrganizationTransferView, PlatformTransferView, ServiceManagerView
 from apps.entitlements.api import (
     FeatureAccessView,
     GrantDetailView,
@@ -31,6 +32,7 @@ from apps.notifications.api import (
     NotificationReadView,
     NotificationUnreadView,
 )
+from apps.notifications.dispatch_api import DispatchCreateView, DispatchReceiptsView
 from apps.notifications.notice_api import (
     NoticeDetailView,
     NoticeListCreateView,
@@ -59,6 +61,46 @@ from .health import live, ready
 
 org = "api/v1/organizations/<uuid:organization_id>/"
 urlpatterns = [
+    path(
+        org + "notification-dispatches/",
+        DispatchCreateView.as_view(),
+        name="notification-dispatches",
+    ),
+    path(
+        org + "products/<uuid:product_id>/notification-dispatches/",
+        DispatchCreateView.as_view(),
+        name="organization-product-dispatches",
+    ),
+    path(
+        "api/v1/platform/products/<uuid:product_id>/notification-dispatches/",
+        DispatchCreateView.as_view(),
+        name="platform-product-dispatches",
+    ),
+    path(
+        "api/v1/notification-dispatches/<uuid:dispatch_id>/receipts/",
+        DispatchReceiptsView.as_view(),
+        name="dispatch-receipts",
+    ),
+    path(
+        "api/v1/platform/ownership/transfer/",
+        PlatformTransferView.as_view(),
+        name="platform-transfer",
+    ),
+    path(
+        org + "ownership/transfer/",
+        OrganizationTransferView.as_view(),
+        name="organization-transfer",
+    ),
+    path(
+        "api/v1/platform/products/<uuid:product_id>/managers/",
+        ServiceManagerView.as_view(),
+        name="platform-service-managers",
+    ),
+    path(
+        org + "products/<uuid:product_id>/managers/",
+        ServiceManagerView.as_view(),
+        name="organization-service-managers",
+    ),
     path("health/live/", live, name="health-live"),
     path("health/ready/", ready, name="health-ready"),
     path("join/", InvitationLandingView.as_view(), name="invitation-landing"),

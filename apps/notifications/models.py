@@ -14,6 +14,8 @@ class Notification(models.Model):
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     idempotency_key = models.UUIDField()
     source = models.CharField(max_length=80)
+    dispatch = models.ForeignKey("NotificationDispatch", on_delete=models.PROTECT, null=True)
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, null=True)
     notice = models.ForeignKey("OfficialNotice", on_delete=models.PROTECT, null=True, blank=True)
     category = models.CharField(max_length=24, choices=Category.choices)
     title = models.CharField(max_length=MAX_TITLE_LENGTH)
@@ -127,4 +129,52 @@ class OfficialNotice(models.Model):
             models.UniqueConstraint(
                 fields=["organization", "idempotency_key"], name="official_notice_org_key"
             )
+        ]
+
+
+class NotificationDispatch(models.Model):
+    """Immutable bounded publication, possibly spanning organizations of one service."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    organization = models.ForeignKey(
+        "organizations.Organization", on_delete=models.PROTECT, null=True
+    )
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, null=True)
+    idempotency_key = models.UUIDField()
+    category = models.CharField(
+        max_length=24, choices=[("activity", "Ordinary"), ("official_notice", "Official")]
+    )
+    title = models.CharField(max_length=MAX_TITLE_LENGTH)
+    body = models.TextField(max_length=MAX_BODY_LENGTH)
+    # Explicit immutable request selector; actual snapshot is linked Notification rows.
+    selected_recipients = models.JSONField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(organization__isnull=False) | models.Q(product__isnull=False),
+                name="dispatch_has_scope",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(category__in=["activity", "official_notice"]),
+                name="dispatch_known_category",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "idempotency_key"],
+                condition=models.Q(product=None),
+                name="dispatch_org_key",
+            ),
+            models.UniqueConstraint(
+                fields=["product", "organization", "idempotency_key"],
+                condition=models.Q(organization__isnull=False),
+                name="dispatch_org_product_key",
+            ),
+            models.UniqueConstraint(
+                fields=["product", "idempotency_key"],
+                condition=models.Q(organization=None),
+                name="dispatch_global_product_key",
+            ),
         ]

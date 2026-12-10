@@ -8,6 +8,9 @@ from .policy import Category
 
 
 class InboxSerializer(serializers.ModelSerializer):
+    product_id = serializers.UUIDField(
+        source="notification.product_id", read_only=True, allow_null=True
+    )
     notice_id = serializers.UUIDField(
         source="notification.notice_id", read_only=True, allow_null=True
     )
@@ -39,6 +42,7 @@ class InboxSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "category",
+            "product_id",
             "notice_id",
             "priority",
             "is_pinned",

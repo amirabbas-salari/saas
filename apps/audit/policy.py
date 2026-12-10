@@ -51,12 +51,17 @@ def _timestamp(value):
 # Add a new action here with its small, typed metadata contract before adding its writer.
 # Fields are optional for compatibility with historic events that recorded less metadata.
 METADATA_FIELDS = {
+    "organization.ownership_transferred": {"user_id": _uuid},
+    "service.manager_changed": {"product_id": _uuid, "enabled": _boolean},
     "commercial.entitlements_changed": {
         "product_id": _uuid,
         "revision": lambda value: type(value) is int and 1 <= value <= 9223372036854775807,
     },
     "service_identity.organization_bound": {},
     "notification.created": {},
+    "notification.batch_sent": {
+        "recipient_count": lambda value: type(value) is int and 1 <= value <= 500
+    },
     "notice.sent": {"recipient_count": lambda value: type(value) is int and 1 <= value <= 500},
     "notification.read": {},
     "notification.preference_changed": {},

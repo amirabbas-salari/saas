@@ -41,3 +41,13 @@ Notifications اکنون `official_notice` الزامی با اولویت بال
 گزارش زیر `/api/v1/organizations/{organization_id}/notices/` است؛ جزئیات، حدود audience،
 idempotency و rollback در [قرارداد Notifications](notifications.md). رویداد `notice.sent`
 فقط recipient_count دارد؛ consumer allowlist باید به‌روز باشد. read اثبات حقوقی نیست.
+
+
+## اعلان زنده، انتشار سرویس و حاکمیت
+
+WebSocket read-only با session و Origin هم‌مبدأ برای صندوق خود کاربر اضافه شد؛ ASGI/Daphne
+لازم است و فرانت‌اند به RabbitMQ وصل نمی‌شود. API انتشار category عادی/رسمی، ارسال به
+کاربران mapped سرویس، access سازمانی در me، انتقال مالکیت در دو سطح و تعیین مدیر سرویس
+در سطح سازمان/سراسری پیاده شده‌اند. هیچ permission داخلی HiFlow یا SSO ایجاد نشده است.
+قرارداد فعلی و محدودیت‌های sampling/سقف audience/rollout در
+[اعلان زنده و حاکمیت](realtime-and-governance.md) بر اشاره‌های تاریخی نبود WebSocket مقدم است.

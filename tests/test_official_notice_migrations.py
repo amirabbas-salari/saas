@@ -78,6 +78,10 @@ assert not apps.get_model("notifications", "OfficialNotice").objects.exists()
 Override = apps.get_model("organizations", "MembershipPermission")
 assert Override.objects.get(code="audit.view").is_allowed is False
 Override.objects.create(membership_id=member.pk, code="notices.send", is_allowed=True)
+Override.objects.create(membership_id=member.pk, code="notifications.send", is_allowed=False)
+old_notification = apps.get_model("notifications", "Notification").objects.get(pk=first.pk)
+assert old_notification.product_id is None and old_notification.dispatch_id is None
+assert not apps.get_model("controlplane", "PlatformOwnership").objects.exists()
 # With no official publications, rollback removes only unrepresentable new overrides.
 executor = MigrationExecutor(connection)
 executor.migrate(before)
