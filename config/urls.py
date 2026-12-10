@@ -18,11 +18,10 @@ from apps.entitlements.api import (
     GrantDetailView,
     GrantListView,
     OrganizationSectionsView,
-    SeatDetailView,
-    SeatListView,
 )
 from apps.integrations.identity_api import (
     OrganizationServiceIdentityListView,
+    ProductEntitlementSyncListView,
     UserServiceIdentityListView,
 )
 from apps.notifications.api import (
@@ -54,7 +53,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api-auth/", include("rest_framework.urls")),
     path("api/v1/schema/", never_cache(SpectacularAPIView.as_view()), name="schema"),
-    path("api/v1/docs/", SwaggerUIView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/docs/", SwaggerUIView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/accounts/", include("apps.accounts.urls")),
     path("api/v1/me/", MeView.as_view(), name="me"),  # Backward-compatible alias.
     path("api/v1/products/", ProductListView.as_view(), name="products"),
@@ -86,10 +85,6 @@ urlpatterns = [
         org + "feature-access/<uuid:feature_id>/",
         FeatureAccessView.as_view(),
         name="feature-access",
-    ),
-    path(org + "grants/<uuid:grant_id>/seats/", SeatListView.as_view(), name="seats"),
-    path(
-        org + "grants/<uuid:grant_id>/seats/<uuid:user_id>/", SeatDetailView.as_view(), name="seat"
     ),
     path(org + "billing/plans/", OfferListView.as_view(), name="billing-plans"),
     path(org + "billing/orders/", OrderListView.as_view(), name="billing-orders"),
@@ -145,6 +140,9 @@ urlpatterns = [
         org + "service-identities/",
         OrganizationServiceIdentityListView.as_view(),
         name="organization-service-identities",
+    ),
+    path(
+        org + "entitlement-sync/", ProductEntitlementSyncListView.as_view(), name="entitlement-sync"
     ),
     path(org + "audit/", AuditListView.as_view(), name="audit"),
     path(org + "audit/<uuid:entry_id>/", AuditDetailView.as_view(), name="audit-entry"),

@@ -77,7 +77,7 @@ class PlatformAutoSchema(AutoSchema):
                         "organization_id": "Organization scope; active membership required.",
                         "membership_id": "Membership belonging to the organization in this URL.",
                         "grant_id": "Entitlement belonging to the organization in this URL.",
-                        "user_id": "Central user UUID; active membership required for seats.",
+                        "user_id": "Central user UUID.",
                     }.get(parameter["name"], "UUID of the requested resource."),
                 )
         return operation

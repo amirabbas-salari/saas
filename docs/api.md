@@ -1,7 +1,7 @@
 # API v1 — current platform
 
-Interactive Swagger UI: `GET /api/v1/docs/` (authenticated; redirects to login).
-Machine-readable OpenAPI: `GET /api/v1/schema/` (authenticated; anonymous callers receive 403).
+Interactive Swagger UI: `GET /api/docs/` (public; no login required).
+Machine-readable OpenAPI: `GET /api/v1/schema/` (public; no login required).
 Schema is also generated/validated in CI; it is not a claim of a completed product API.
 Business endpoints require an authenticated Django session. Health checks and the accounts
 CSRF/register/login/logout endpoints allow anonymous callers; unsafe methods still enforce CSRF.
@@ -13,10 +13,10 @@ No permissive CORS or cross-product cookie sharing is configured.
 
 ## Swagger UI
 
-1. Run migrations and create a user with `python manage.py createsuperuser` if needed.
-2. Open `/api/v1/docs/` on the application's own host. Anonymous browsers are redirected to
-   `/api-auth/login/?next=/api/v1/docs/`; logging in returns to the UI. A central superuser
-   has no automatic organization bypass. Use the demo bootstrap described in README for tenant data.
+1. Open `/api/docs/` on the application's own host; UI and schema are public, no login needed.
+2. To execute protected APIs, sign in through the page's login link or the accounts login
+   operation. A central superuser has no automatic organization bypass. Use the demo bootstrap
+   described in README for tenant data; viewing docs never grants API permissions.
 3. Select an operation, choose **Try it out**, fill path IDs/body, then **Execute**.
    The browser sends its HttpOnly Django session cookie automatically. Do not paste session
    cookies in Authorize, and do not use Bearer/JWT tokens: they are not supported here.
@@ -25,13 +25,13 @@ No permissive CORS or cross-product cookie sharing is configured.
    mutation automatically uses the replacement, not the token captured at page render.
    A manually supplied CSRF header in Authorize is replaced to avoid stale/duplicate headers.
    Safe requests do not send the CSRF header; cross-origin requests omit credentials and CSRF.
-5. Logout/revoke-all also ends the session used to fetch the schema. To continue after logout
-   or session expiry, sign in again and reload the UI. Password change preserves the caller's
+5. Logout/revoke-all ends access to protected APIs, but UI and schema remain available.
+   Sign in again to resume protected operations. Password change preserves the caller's
    session; account endpoints do not require an existing organization membership.
 
-Both schema and UI remain authenticated and non-cacheable. Public health and CSRF/login/logout
-operations are included in the schema even though opening the UI itself requires a session.
-All **47 API paths / 54 method operations**, including `/api/v1/me/` aliases and both health
+Both schema and UI are public and non-cacheable. This exposes API documentation only, not
+private account/organization data. Business API permissions and CSRF enforcement are unchanged.
+All **46 API paths / 52 method operations**, including `/api/v1/me/` aliases and both health
 checks, are documented. HTML `/admin/` and `/api-auth/` pages, automatic HEAD/OPTIONS, and the
 schema/UI delivery routes are not business operations in OpenAPI.
 
@@ -96,7 +96,8 @@ pytest tests/test_openapi.py -q
 | GET | `/api/v1/organizations/{org}/memberships/` | Requires members.view |
 | GET, PUT | `/api/v1/organizations/{org}/memberships/{membership}/access/` | Replace role and granular overrides; access.manage + delegation checks |
 | GET | `/api/v1/organizations/{org}/access-options/` | Permission catalog and role defaults; access.manage |
-| GET | `/api/v1/organizations/{org}/sections/` | Own product sections/access; sections.view |
+| GET | `/api/v1/organizations/{org}/sections/` | Organization license status only; sections.view |
+| GET | `/api/v1/organizations/{org}/entitlement-sync/` | Owner-only blocked_mapping/pending/acknowledged revisions |
 | PATCH | `/api/v1/organizations/{org}/memberships/{membership}/` | Explicit role + active state |
 | POST | `/api/v1/organizations/{org}/invitations/` | Invite existing user; one-time token |
 | POST | `/api/v1/invitations/accept/` | Target user accepts token |
@@ -104,11 +105,9 @@ pytest tests/test_openapi.py -q
 | GET | `/api/v1/products/{product_id}/` | Product detail with nested features; same membership gate |
 | GET | `/api/v1/products/{product_id}/features/` | Paginated product features; unknown product returns 404 |
 | GET | `/api/v1/products/{product_id}/features/{feature_id}/` | Feature detail; parent/product mismatch returns 404 |
-| GET | `/api/v1/organizations/{org}/grants/` | Requires seats.view; includes inactive entitlements |
-| GET | `/api/v1/organizations/{org}/grants/{grant}/` | Requires seats.view; computed status and stored/available capacity |
-| GET | `/api/v1/organizations/{org}/feature-access/{feature}/` | Requires sections.view; caller-only commercial access snapshot |
-| GET | `/api/v1/organizations/{org}/grants/{grant}/seats/` | Requires seats.view |
-| PUT, DELETE | `/api/v1/organizations/{org}/grants/{grant}/seats/{user}/` | Idempotent assign/release; requires seats.manage |
+| GET | `/api/v1/organizations/{org}/grants/` | Requires entitlements.view; includes inactive entitlements |
+| GET | `/api/v1/organizations/{org}/grants/{grant}/` | Requires entitlements.view; status and licensed_user_limit commercial capacity |
+| GET | `/api/v1/organizations/{org}/feature-access/{feature}/` | Requires sections.view; organization commercial license, never user permission |
 | GET | `/api/v1/organizations/{org}/billing/plans/` | Owner-only available immutable monthly IRR plans |
 | GET, POST | `/api/v1/organizations/{org}/billing/orders/` | Owner-only history/create pending order; strict offer_id + idempotency_key |
 | GET | `/api/v1/organizations/{org}/billing/orders/{order_id}/` | Owner-only same-tenant order and exact purchased period |
@@ -135,8 +134,7 @@ role changes additionally require access.manage. Reactivation requires a fresh i
 Issue invitation (members.invite): `{"user_id": "<existing-user-uuid>"}`.
 Accept invitation: `{"token": "<one-time-token>"}`; do not put tokens in query strings.
 Invitation issuance returns `id`, `token`, `expires_at`; it does NOT send an email.
-Seat PUT/DELETE use path IDs, no request body. PUT returns 200 on first/repeated assignment;
-DELETE returns 204 even when that user's assignment is already absent.
+Seat routes are retired (404); no central product-user assignment API remains.
 Invitations and organization creation do not allocate seats.
 
 The sections endpoint is an unpaginated product array. Other paginated lists use DRF's `{count, next, previous, results}` envelope (50 per page).
@@ -149,7 +147,7 @@ the current end, lapsed renewal at confirmation. Plan changes/refunds/tax calcul
 Provisioning/revocation remain internal services, with permission-gated operator wrappers and
 `provision_entitlement` / `revoke_entitlement` commands. These never prove payment; see
 [entitlements.md](entitlements.md) for central permissions, strict validation and replay behavior.
-Grant detail and feature-access snapshots are non-cacheable observations, not seat reservations,
+Grant detail and feature-access snapshots are non-cacheable organization license observations, not user authorization,
 service introspection or resource authorization. All Entitlements responses use no-store.
 
 Audit list filters and detail are documented in [audit.md](audit.md). Filters are strict and
@@ -163,7 +161,7 @@ unknown/invalid fields are hidden, not erased from storage. All Audit responses 
 - 400: serializer validation; field-keyed DRF errors.
 - 403: missing session (SessionAuthentication uses 403), failed CSRF or insufficient role.
 - 404: unknown/out-of-scope tenant/resource/token or expired/used invitation.
-- 409: domain conflict, e.g. `{"code": "seat_capacity_exceeded", "detail": "No seats available."}`.
+- 409: domain conflict, e.g. `{"code": "reference_conflict", "detail": "Provision reference has different parameters."}`.
 - 429: accounts login attempt limit reached; `Retry-After` is included.
 
 Invalid login credentials return the same 400 for missing/inactive users and wrong passwords.
@@ -178,25 +176,25 @@ errors rather than claiming a uniform error envelope across all errors.
 ```json
 {
   "event_id": "uuid",
-  "type": "seat.assigned",
+  "type": "commercial.entitlements_changed",
   "schema_version": 1,
   "organization_id": "uuid",
   "aggregate_version": 3,
   "occurred_at": "2026-11-30T00:00:00+00:00",
-  "payload": {"target_id": "uuid", "grant_id": "uuid", "user_id": "uuid"}
+  "payload": {"target_id": "sync-state-uuid", "product_id": "product-uuid", "revision": 7}
 }
 ```
 
 Current types: `organization.created`, `membership.changed`, `invitation.created`,
-`invitation.accepted`, `membership.access_changed`, `entitlement.provisioned`, `entitlement.revoked`, `seat.assigned`,
-`seat.released`, `entitlement.extended`, `billing.order_created`, `billing.order_cancelled`,
+`invitation.accepted`, `membership.access_changed`, `entitlement.provisioned`, `entitlement.revoked`,
+`commercial.entitlements_changed`, `entitlement.extended`, `billing.order_created`, `billing.order_cancelled`,
 `billing.payment_confirmed`. These describe implemented foundation changes, not final HiFlow integration contracts.
 Event versions are per organization, not per seat. No tokens/passwords are emitted.
 RabbitMQ transport and operator workers are implemented; see [integrations.md](integrations.md)
 for confirms, bounded outbox retry, quarantine, controlled replay and ordered local consumers.
 A real product handler and snapshot/reconciliation are not wired, and no public message-ingress
 or introspection endpoint is exposed. No new HTTP route was added for the broker; the current
-47 paths / 54 operations remain covered by Swagger. Local real-broker validation is pending CI.
+46 paths / 52 operations remain covered by Swagger. Local real-broker validation is pending CI.
 
 
 ## Product usage credits
@@ -223,3 +221,15 @@ All responses/errors are no-store; writes require CSRF. Message content is not c
 Registration is IP-rate-limited, requires CSRF and does not log in automatically. Service mapping
 GETs expose only the current user or owner-authorized organization. No public bind/rebind or
 remote-service provisioning API exists. Purchases still require manual IRR operator confirmation.
+
+## Breaking commercial-boundary update
+
+Product owns feature definitions and all product user roles/permissions. Catalog returns
+`description` and stable `service_feature_id`; new projections require the real product ID.
+`licensed` means organization commercial right only; `product_authorization_required` is true.
+`assigned`, `can_access`, `seats_used`, `seats_available` are removed. Grant/offer HTTP capacity
+is `licensed_user_limit` (internal DB/CLI `seat_limit` retained). No central seat routes remain;
+old seat helpers fail closed with 410. `seats.view` migrates to `entitlements.view`, legacy
+`seats.manage` has no effect and is not accepted. Existing rows/history are preserved.
+`entitlement-sync/` is read-only; no HTTP ack endpoint. Broker confirmation is not product apply.
+See [the authoritative contract and rollout](commercial-boundary.md).

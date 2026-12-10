@@ -13,7 +13,7 @@ from config.exceptions import DomainError
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
 
 
-def test_last_seat_is_not_oversold(owner, org, grant, member, membership):
+def test_concurrent_legacy_assignments_are_both_rejected(owner, org, grant, member, membership):
     if connection.vendor != "postgresql":
         pytest.skip("row-lock correctness requires PostgreSQL")
     barrier = Barrier(2)
@@ -33,8 +33,8 @@ def test_last_seat_is_not_oversold(owner, org, grant, member, membership):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(attempt, [owner.id, member.id]))
-    assert sorted(results) == ["assigned", "seat_capacity_exceeded"]
-    assert SeatAssignment.objects.filter(grant=grant).count() == 1
+    assert results == ["product_authorization_owned_by_service"] * 2
+    assert SeatAssignment.objects.filter(grant=grant).count() == 0
 
 
 def test_two_owners_cannot_both_remove_themselves(owner, org, member, membership):
@@ -75,15 +75,14 @@ def test_two_owners_cannot_both_remove_themselves(owner, org, member, membership
     assert Membership.objects.filter(organization=org, role="owner", is_active=True).count() == 1
 
 
-def test_permission_revocation_and_seat_assignment_share_tenant_lock(
+def test_permission_revocation_cannot_enable_retired_assignments(
     owner, org, grant, member, membership
 ):
     if connection.vendor != "postgresql":
         pytest.skip("row-lock correctness requires PostgreSQL")
-    from rest_framework.exceptions import PermissionDenied
-
     from apps.integrations.models import OutboxEvent
     from apps.organizations.services import set_membership_access
+    from config.exceptions import DomainError
 
     set_membership_access(
         actor=owner,
@@ -105,7 +104,7 @@ def test_permission_revocation_and_seat_assignment_share_tenant_lock(
                     organization_id=org.id,
                     membership_id=membership.id,
                     role="product_manager",
-                    overrides={"seats.manage": False},
+                    overrides={"entitlements.view": False},
                 )
                 return "revoked"
             try:
@@ -113,7 +112,7 @@ def test_permission_revocation_and_seat_assignment_share_tenant_lock(
                     actor=actor, organization_id=org.id, grant_id=grant.id, user_id=owner.id
                 )
                 return "assigned"
-            except PermissionDenied:
+            except DomainError:
                 return "denied"
         finally:
             connections.close_all()
@@ -122,14 +121,6 @@ def test_permission_revocation_and_seat_assignment_share_tenant_lock(
         outcomes = list(pool.map(run, ["assign", "revoke"]))
     assert outcomes[1] == "revoked"
     events = OutboxEvent.objects.filter(organization=org)
-    if outcomes[0] == "assigned":
-        assigned = events.get(event_type="seat.assigned")
-        revoked = (
-            events.filter(event_type="membership.access_changed")
-            .order_by("-aggregate_version")
-            .first()
-        )
-        assert assigned.aggregate_version < revoked.aggregate_version
-    else:
-        assert outcomes[0] == "denied"
-        assert not SeatAssignment.objects.filter(grant=grant).exists()
+    assert outcomes[0] == "denied"
+    assert not events.filter(event_type="seat.assigned").exists()
+    assert not SeatAssignment.objects.filter(grant=grant).exists()

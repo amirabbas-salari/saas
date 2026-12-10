@@ -127,3 +127,33 @@ class OrganizationServiceIdentity(models.Model):
                 fields=["product", "external_id"], name="identity_product_remote_org"
             ),
         ]
+
+
+class ProductEntitlementSync(models.Model):
+    """Desired revision != product applied revision. Broker confirms never acknowledge it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT)
+    revision = models.PositiveBigIntegerField(default=0)
+    applied_revision = models.PositiveBigIntegerField(default=0)
+    exported_revision = models.PositiveBigIntegerField(default=0)
+    exported_digest = models.CharField(max_length=64, blank=True, default="")
+    acknowledged_at = models.DateTimeField(null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["product_id", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "product"], name="product_entitlement_sync_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(applied_revision__lte=models.F("revision")),
+                name="sync_applied_not_ahead",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(exported_revision__lte=models.F("revision")),
+                name="sync_export_not_ahead",
+            ),
+        ]

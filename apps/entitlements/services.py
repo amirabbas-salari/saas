@@ -7,12 +7,10 @@ from rest_framework.exceptions import PermissionDenied
 
 from apps.catalog.models import Feature
 from apps.integrations.services import record_change
-from apps.organizations.models import Membership, Organization
-from apps.organizations.policy import PlatformPermission
-from apps.organizations.selectors import membership_for
+from apps.organizations.models import Organization
 from config.exceptions import DomainError
 
-from .models import FeatureGrant, SeatAssignment
+from .models import FeatureGrant
 
 
 def active_grants(queryset):
@@ -60,8 +58,9 @@ def provision_grant(
 ):
     """Trusted internal writer, NOT a public authorization boundary or proof of payment.
 
-    Human/CLI callers must use provision_grant_as_operator. Only verified future billing
-    adapters may call this low-level writer directly. All tenant writes share the org lock.
+    Human/CLI callers must use provision_grant_as_operator. Only trusted billing
+    adapters after verified payment may call this low-level writer directly.
+    All tenant writes share the org lock.
     """
     _validate_provision(
         feature=feature,
@@ -106,6 +105,11 @@ def provision_grant(
             "ends_at": ends_at.isoformat(),
         },
     )
+    from apps.integrations.entitlement_sync import schedule_entitlement_sync
+
+    schedule_entitlement_sync(
+        organization_id=grant.organization_id, product_id=grant.feature.product_id
+    )
     return grant
 
 
@@ -131,69 +135,40 @@ def revoke_grant_as_operator(*, actor, organization_id, grant_id):
     return revoke_grant(actor=actor, organization_id=organization_id, grant_id=grant_id)
 
 
-@transaction.atomic
-def assign_seat(*, actor, organization_id, grant_id, user_id):
-    org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
-    membership_for(user=actor, organization_id=org.id, permission=PlatformPermission.SEATS_MANAGE)
-    grant = get_object_or_404(FeatureGrant, pk=grant_id, organization=org)
-    if not active_grants(FeatureGrant.objects.filter(pk=grant.pk)).exists():
-        raise DomainError("inactive_entitlement", "Entitlement is inactive.")
-    get_object_or_404(
-        Membership, organization=org, user_id=user_id, is_active=True, user__is_active=True
+def assign_seat(**kwargs):
+    raise DomainError(
+        "product_authorization_owned_by_service",
+        "Assign users inside the product, not the platform.",
+        410,
     )
-    existing = SeatAssignment.objects.filter(grant=grant, user_id=user_id).first()
-    if existing:
-        return existing
-    if grant.assignments.count() >= grant.seat_limit:
-        raise DomainError("seat_capacity_exceeded", "No seats available.")
-    assignment = SeatAssignment.objects.create(grant=grant, user_id=user_id)
-    record_change(
-        organization=org,
-        actor=actor,
-        action="seat.assigned",
-        target_id=assignment.id,
-        payload={"grant_id": str(grant.id), "user_id": str(user_id)},
+
+
+def release_seat(**kwargs):
+    raise DomainError(
+        "product_authorization_owned_by_service",
+        "Manage users inside the product, not the platform.",
+        410,
     )
-    return assignment
 
 
-@transaction.atomic
-def release_seat(*, actor, organization_id, grant_id, user_id):
-    org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
-    membership_for(user=actor, organization_id=org.id, permission=PlatformPermission.SEATS_MANAGE)
-    grant = get_object_or_404(FeatureGrant, pk=grant_id, organization=org)
-    assignment = SeatAssignment.objects.filter(grant=grant, user_id=user_id).first()
-    if assignment:
-        target_id = assignment.id
-        assignment.delete()
-        record_change(
-            organization=org,
-            actor=actor,
-            action="seat.released",
-            target_id=target_id,
-            payload={"grant_id": str(grant.id), "user_id": str(user_id)},
-        )
-
-
-def can_use_feature(*, user, organization_id, product_code, feature_code):
-    # This is a commercial gate only; the product must ALSO check resource permissions.
-    if not user.is_authenticated or not user.is_active:
-        return False
-    if not Membership.objects.filter(
-        user=user,
-        user__is_active=True,
-        organization_id=organization_id,
-        is_active=True,
-    ).exists():
-        return False
+def organization_has_feature(*, organization_id, product_code, feature_code):
+    """COMMERCIAL validity only. Never a user/resource permission or remote-sync assertion."""
     return active_grants(
         FeatureGrant.objects.filter(
             organization_id=organization_id,
             feature__product__code=product_code,
             feature__code=feature_code,
-            assignments__user=user,
         )
     ).exists()
+
+
+def can_use_feature(**kwargs):
+    # Fail closed for obsolete integrations rather than silently widening user authorization.
+    raise DomainError(
+        "product_authorization_owned_by_service",
+        "Use organization_has_feature for licensing only; authorize users in the product.",
+        410,
+    )
 
 
 @transaction.atomic
@@ -209,6 +184,11 @@ def revoke_grant(*, organization_id, grant_id, actor=None):
             actor=actor,
             action="entitlement.revoked",
             target_id=grant.id,
+        )
+        from apps.integrations.entitlement_sync import schedule_entitlement_sync
+
+        schedule_entitlement_sync(
+            organization_id=grant.organization_id, product_id=grant.feature.product_id
         )
     return grant
 
@@ -243,4 +223,9 @@ def extend_billing_grant(*, organization, actor, grant, previous_end, starts_at,
         action="entitlement.extended",
         target_id=grant.pk,
         payload={"starts_at": grant.starts_at.isoformat(), "ends_at": ends_at.isoformat()},
+    )
+    from apps.integrations.entitlement_sync import schedule_entitlement_sync
+
+    schedule_entitlement_sync(
+        organization_id=grant.organization_id, product_id=grant.feature.product_id
     )

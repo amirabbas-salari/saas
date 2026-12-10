@@ -5,12 +5,13 @@ from django.db import models
 
 
 class FeatureGrant(models.Model):
-    """An explicitly provisioned entitlement, NOT proof of payment or subscription."""
+    """Organization commercial right; capacity is enforced by product, NOT user permissions."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
     feature = models.ForeignKey("catalog.Feature", on_delete=models.PROTECT)
     provision_reference = models.CharField(max_length=160, unique=True)
+    # Legacy DB/internal name retained for safe migration; HTTP: licensed_user_limit.
     seat_limit = models.PositiveIntegerField()
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
@@ -29,6 +30,8 @@ class FeatureGrant(models.Model):
 
 
 class SeatAssignment(models.Model):
+    """Frozen legacy records, retained for history; no active assignment writer or API."""
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     grant = models.ForeignKey(FeatureGrant, on_delete=models.PROTECT, related_name="assignments")
     # Tenant is derived ONLY from grant; no second, potentially conflicting org FK.

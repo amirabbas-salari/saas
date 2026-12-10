@@ -123,7 +123,7 @@ PATCH نداریم. برای جلوگیری از نقض constraint در عقب�
 کمتر نمی‌شود؛ همگام‌بودن ساعت نودها همچنان مسئولیت استقرار است.
 
 این مرحله **۵ مسیر / ۶ عملیات HTTP** اضافه می‌کند؛ کل پروژه **۴۴ مسیر / ۵۰ عملیات** است.
-همه در Swagger `/api/v1/docs/` ثبت‌اند و guard تطابق resolver/OpenAPI وجود دارد. خطاهای داخلی
+همه در Swagger `/api/docs/` ثبت‌اند و guard تطابق resolver/OpenAPI وجود دارد. خطاهای داخلی
 ایجاد: invalid_notification (400)، notification_key_conflict (409)، missing recipient membership
 (404)؛ این‌ها API عمومی ایجاد اعلان نیستند.
 

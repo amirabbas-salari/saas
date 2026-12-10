@@ -1,6 +1,4 @@
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
-from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -9,7 +7,6 @@ from drf_spectacular.views import SpectacularSwaggerView
 
 
 @method_decorator(never_cache, name="dispatch")
-@method_decorator(login_required(login_url=reverse_lazy("rest_framework:login")), name="dispatch")
 @method_decorator(ensure_csrf_cookie, name="dispatch")
 class SwaggerUIView(SpectacularSwaggerView):
     template_name = "api/swagger_ui.html"

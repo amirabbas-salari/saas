@@ -70,8 +70,34 @@ def validate_manifest(manifest):
         item["features"], seen_features = [], set()
         for feature_index, feature in enumerate(features):
             feature_location = f"{location}.features[{feature_index}]"
-            _object(feature, required={"code", "name"}, location=feature_location)
+            _object(
+                feature,
+                required={"code", "name"},
+                optional={"description", "service_feature_id"},
+                location=feature_location,
+            )
             entry = _metadata(feature, feature_location)
+            if "description" in feature:
+                description = feature["description"]
+                if (
+                    not isinstance(description, str)
+                    or len(description) > 4000
+                    or any(
+                        (ord(c) < 32 and c != "\n")
+                        or 127 <= ord(c) <= 159
+                        or 0xD800 <= ord(c) <= 0xDFFF
+                        for c in description
+                    )
+                ):
+                    _invalid(f"{feature_location}: invalid description.")
+                entry["description"] = description
+            if "service_feature_id" in feature:
+                remote = feature["service_feature_id"]
+                if not isinstance(remote, str) or not re.fullmatch(
+                    r"[a-zA-Z0-9_.:-]{1,160}", remote
+                ):
+                    _invalid(f"{feature_location}: invalid service feature ID.")
+                entry["service_feature_id"] = remote
             if entry["code"] in seen_features:
                 _invalid(f"{feature_location}: duplicate feature code within product.")
             seen_features.add(entry["code"])
@@ -133,6 +159,10 @@ def synchronize_catalog(*, actor, manifest):
             feature, created = Feature.objects.get_or_create(
                 product=product, code=entry["code"], defaults={"name": entry["name"]}
             )
+            if created and "service_feature_id" not in entry:
+                _invalid(
+                    "New commercial features require the actual defining service's feature ID."
+                )
             features_created += int(created)
             names_updated += int(not created and feature.name != entry["name"])
             _record_metadata(
@@ -142,6 +172,34 @@ def synchronize_catalog(*, actor, manifest):
                 kind="feature",
                 changes=changes,
             )
+            metadata = {}
+            for field in ("description", "service_feature_id"):
+                if field in entry and getattr(feature, field) != entry[field]:
+                    if field == "service_feature_id":
+                        if feature.service_feature_id is not None:
+                            _invalid(
+                                "Service feature mapping is immutable; explicit migration required."
+                            )
+                        if (
+                            Feature.objects.filter(product=product, service_feature_id=entry[field])
+                            .exclude(pk=feature.pk)
+                            .exists()
+                        ):
+                            _invalid("Duplicate service feature ID within product.")
+                    metadata[field] = entry[field]
+            if metadata:
+                before = None if created else {field: getattr(feature, field) for field in metadata}
+                for field, value in metadata.items():
+                    setattr(feature, field, value)
+                feature.save(update_fields=list(metadata))
+                changes.append(
+                    {
+                        "kind": "feature_metadata",
+                        "id": str(feature.pk),
+                        "before": before,
+                        "after": metadata,
+                    }
+                )
     # A replay is a real no-op, including history. No tenant audit/outbox event is fabricated.
     change = CatalogChange.objects.create(actor=actor, changes=changes) if changes else None
     return CatalogSyncResult(

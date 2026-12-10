@@ -1,13 +1,15 @@
 {% extends "drf_spectacular/swagger_ui.html" %}
 {% block body %}
 <header style="padding: 16px; font: 15px sans-serif; background: #edf3fb;">
-  <strong>SaaS Platform API</strong> — signed in as {{ request.user.username }}.
+  <strong>SaaS Platform API</strong> —
+  {% if request.user.is_authenticated %}signed in as {{ request.user.username }}.{% else %}public documentation.{% endif %}
   <a href="{% url 'schema' %}">OpenAPI schema</a> ·
-  <a href="{% url 'rest_framework:login' %}?next={{ request.path|urlencode }}">Switch account</a>
+  <a href="{% url 'rest_framework:login' %}?next={{ request.path|urlencode }}">{% if request.user.is_authenticated %}Switch account{% else %}Sign in to try protected APIs{% endif %}</a>
   <p>Try it out uses your browser session and current CSRF cookie automatically.
      Do not paste a session cookie into Authorize. No Bearer/JWT token is used.</p>
-  <p>Login rotates CSRF; logout or revoke-all ends this documentation session too.
-     If the session expires, sign in again and reload this page.</p>
+  <p>Viewing these docs and the schema does not require login. Protected APIs still require
+     a valid session and appropriate permissions. Login rotates CSRF; logout or revoke-all
+     ends API access, but documentation remains available.</p>
 </header>
 {{ block.super }}
 {% endblock %}

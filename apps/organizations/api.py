@@ -359,7 +359,11 @@ class AccessOptionsView(APIView):
         )
         return Response(
             {
-                "permissions": dict(PlatformPermission.choices),
+                "permissions": {
+                    key: label
+                    for key, label in PlatformPermission.choices
+                    if key != PlatformPermission.LEGACY_SEATS_MANAGE
+                },
                 "roles": {
                     role: sorted(permissions) for role, permissions in ROLE_PERMISSIONS.items()
                 },

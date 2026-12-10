@@ -46,7 +46,7 @@ def test_event_sequence_monotonic(org, grant):
         OutboxEvent.objects.filter(organization=org)
         .order_by("aggregate_version")
         .values_list("aggregate_version", flat=True)
-    ) == [1, 2]
+    ) == [1, 2, 3]
 
 
 def test_sqlite_dispatch_is_explicitly_unsupported(org):

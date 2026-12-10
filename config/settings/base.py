@@ -91,8 +91,8 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "SaaS Platform API",
     "VERSION": "0.1.0",
     "DESCRIPTION": (
-        "Multi-organization SaaS backend. Sign in at /api-auth/login/ before "
-        "opening /api/v1/docs/. "
+        "Multi-organization SaaS backend. Public documentation at /api/docs/. "
+        "Sign in at /api-auth/login/ to execute protected APIs. "
         "Requests use the browser session, not JWT/Bearer tokens. Mutations "
         "require CSRF, including "
         "anonymous login. Swagger reads the current CSRF cookie on each "
@@ -158,12 +158,12 @@ SPECTACULAR_SETTINGS = {
         {"name": "Catalog", "description": "Product metadata; not a grant to use a product."},
         {
             "name": "Entitlements",
-            "description": "Organization licenses, user seats and product sections.",
+            "description": "Organization commercial licenses; product-owned user authorization.",
         },
         {"name": "Audit", "description": "Tenant-scoped change history."},
     ],
     "SERVE_INCLUDE_SCHEMA": False,
-    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
 }
 
 # No broker connection is opened during HTTP startup. Workers require explicit RabbitMQ config.

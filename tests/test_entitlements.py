@@ -1,8 +1,9 @@
+"""Organization licenses, NOT individual product authorization."""
+
 from datetime import timedelta
 
 import pytest
 from django.db import IntegrityError, transaction
-from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 
@@ -10,71 +11,49 @@ from apps.entitlements.models import FeatureGrant, SeatAssignment
 from apps.entitlements.services import (
     assign_seat,
     can_use_feature,
+    organization_has_feature,
     provision_grant,
     release_seat,
+    revoke_grant,
 )
-from apps.integrations.models import OutboxEvent
-from apps.organizations.models import Membership
-from apps.organizations.services import change_membership, create_organization
+from apps.integrations.models import OutboxEvent, ProductEntitlementSync
+from apps.organizations.services import change_membership
 from config.exceptions import DomainError
 
 pytestmark = pytest.mark.django_db
 
 
-def seat(owner, org, grant, user):
-    return assign_seat(actor=owner, organization_id=org.id, grant_id=grant.id, user_id=user.id)
-
-
-def allowed(user, org):
-    return can_use_feature(
-        user=user, organization_id=org.id, product_code="hiflow", feature_code="projects"
+def licensed(org):
+    return organization_has_feature(
+        organization_id=org.pk, product_code="hiflow", feature_code="projects"
     )
 
 
-def test_purchase_does_not_implicitly_assign_access(owner, org, grant):
-    assert not allowed(owner, org)
-    seat(owner, org, grant, owner)
-    assert allowed(owner, org)
+def test_org_license_independent_of_any_user_assignment(org, grant, member, owner, client):
+    assert licensed(org) and not SeatAssignment.objects.exists()
+    response = client.get(reverse("feature-access", args=[org.pk, grant.feature_id]))
+    assert response.data["licensed"] is True
+    assert response.data["product_authorization_required"] is True
+    assert not {"assigned", "can_access"} & response.data.keys()
 
 
-def test_seat_assignment_is_idempotent_and_capacity_enforced(owner, org, grant, membership, member):
-    first = seat(owner, org, grant, owner)
-    event_count = OutboxEvent.objects.count()
-    assert seat(owner, org, grant, owner).id == first.id
-    assert OutboxEvent.objects.count() == event_count
-    with pytest.raises(DomainError) as error:
-        seat(owner, org, grant, member)
-    assert error.value.code == "seat_capacity_exceeded"
-    assert SeatAssignment.objects.count() == 1
-
-
-def test_cannot_assign_outsider(owner, org, grant, outsider):
-    with pytest.raises(Http404):
-        seat(owner, org, grant, outsider)
+@pytest.mark.parametrize("function", [assign_seat, release_seat, can_use_feature])
+def test_retired_individual_access_helpers_fail_closed(org, grant, owner, function):
+    with pytest.raises(DomainError) as exc:
+        function(actor=owner, organization_id=org.pk, grant_id=grant.pk, user_id=owner.pk)
+    assert exc.value.status == 410
     assert not SeatAssignment.objects.exists()
 
 
-def test_cannot_assign_inactive_member(owner, org, grant, membership, member):
-    membership.is_active = False
-    membership.save()
-    with pytest.raises(Http404):
-        seat(owner, org, grant, member)
-
-
-def test_grant_cannot_be_used_under_other_org(
-    client, owner, org, grant, outsider, platform_operator
-):
-    other = create_organization(actor=platform_operator, owner=outsider, name="Other")
-    Membership.objects.create(organization=other, user=owner, role="owner")
-    url = reverse("seat", args=[other.id, grant.id, owner.id])
-    assert client.put(url).status_code == 404
-    assert client.get(reverse("seats", args=[other.id, grant.id])).status_code == 404
-    assert not SeatAssignment.objects.exists()
+@pytest.mark.parametrize("method", ["get", "put", "delete"])
+def test_seat_http_endpoints_removed(client, org, grant, owner, method):
+    url = f"/api/v1/organizations/{org.pk}/grants/{grant.pk}/seats/{owner.pk}/"
+    assert getattr(client, method)(url).status_code == 404
+    assert client.get(f"/api/v1/organizations/{org.pk}/grants/{grant.pk}/seats/").status_code == 404
 
 
 @pytest.mark.parametrize("state", ["expired", "future", "revoked"])
-def test_inactive_grant_denies_new_and_existing_access(owner, org, grant, state):
-    seat(owner, org, grant, owner)
+def test_inactive_organization_license(org, grant, state):
     now = timezone.now()
     if state == "expired":
         grant.starts_at, grant.ends_at = now - timedelta(days=2), now
@@ -83,58 +62,37 @@ def test_inactive_grant_denies_new_and_existing_access(owner, org, grant, state)
     else:
         grant.revoked_at = now
     grant.save()
-    assert not allowed(owner, org)
-    with pytest.raises(DomainError, match="inactive"):
-        seat(owner, org, grant, owner)
+    assert not licensed(org)
 
 
-def test_membership_deactivation_releases_seat(owner, org, grant, membership, member):
-    seat(owner, org, grant, member)
-    assert allowed(member, org)
+def test_legacy_assignments_preserved_but_not_authoritative(owner, org, grant, membership, member):
+    old = SeatAssignment.objects.create(grant=grant, user=member)
     change_membership(
         actor=owner,
-        organization_id=org.id,
-        membership_id=membership.id,
+        organization_id=org.pk,
+        membership_id=membership.pk,
         role="member",
         is_active=False,
     )
-    assert not allowed(member, org)
-    assert not SeatAssignment.objects.exists()
-    seat(owner, org, grant, owner)
-    assert allowed(owner, org)
-
-
-def test_inactive_user_loses_access_immediately(owner, org, grant):
-    seat(owner, org, grant, owner)
-    owner.is_active = False
-    owner.save()
-    assert not allowed(owner, org)
-
-
-def test_release_idempotent_even_after_expiry(owner, org, grant):
-    seat(owner, org, grant, owner)
-    grant.revoked_at = timezone.now()
-    grant.save()
-    for _ in range(2):
-        release_seat(actor=owner, organization_id=org.id, grant_id=grant.id, user_id=owner.id)
-    assert not SeatAssignment.objects.exists()
-    assert OutboxEvent.objects.filter(event_type="seat.released").count() == 1
+    assert SeatAssignment.objects.filter(pk=old.pk).exists()
+    assert licensed(org)  # Organization purchase is independent of suspended member.
 
 
 def test_provision_reference_replay_and_parameter_conflict(org, grant, feature):
     params = dict(
-        organization_id=org.id,
+        organization_id=org.pk,
         feature=feature,
         reference=grant.provision_reference,
         starts_at=grant.starts_at,
         ends_at=grant.ends_at,
         seat_limit=grant.seat_limit,
     )
-    assert provision_grant(**params).id == grant.id
-    with pytest.raises(DomainError) as error:
-        provision_grant(**{**params, "seat_limit": 2})
-    assert error.value.code == "reference_conflict"
-    assert FeatureGrant.objects.count() == 1
+    before = OutboxEvent.objects.count()
+    assert provision_grant(**params).pk == grant.pk
+    assert OutboxEvent.objects.count() == before
+    with pytest.raises(DomainError) as exc:
+        provision_grant(**(params | {"seat_limit": 2}))
+    assert exc.value.code == "reference_conflict"
 
 
 @pytest.mark.parametrize("invalid", ["period", "capacity"])
@@ -151,29 +109,10 @@ def test_database_grant_constraints(org, feature, invalid):
         )
 
 
-def test_seat_and_membership_unique_constraints(owner, org, grant):
-    seat(owner, org, grant, owner)
-    with pytest.raises(IntegrityError), transaction.atomic():
-        SeatAssignment.objects.create(grant=grant, user=owner)
-    with pytest.raises(IntegrityError), transaction.atomic():
-        Membership.objects.create(organization=org, user=owner)
-
-
-def test_seat_api_put_delete(client, owner, org, grant):
-    url = reverse("seat", args=[org.id, grant.id, owner.id])
-    assert client.put(url).status_code == 200
-    assert client.put(url).status_code == 200
-    assert client.get(reverse("seats", args=[org.id, grant.id])).data["count"] == 1
-    assert client.delete(url).status_code == 204
-    assert client.delete(url).status_code == 204
-
-
-def test_internal_revoke_is_idempotent_and_denies_access(owner, org, grant):
-    from apps.entitlements.services import revoke_grant
-
-    seat(owner, org, grant, owner)
-    assert allowed(owner, org)
+def test_revoke_is_idempotent_and_marks_sync_pending(org, grant):
+    before = ProductEntitlementSync.objects.get().revision
     for _ in range(2):
-        revoke_grant(organization_id=org.id, grant_id=grant.id)
-    assert not allowed(owner, org)
+        revoke_grant(organization_id=org.pk, grant_id=grant.pk)
+    assert not licensed(org)
+    assert ProductEntitlementSync.objects.get().revision == before + 1
     assert OutboxEvent.objects.filter(event_type="entitlement.revoked").count() == 1

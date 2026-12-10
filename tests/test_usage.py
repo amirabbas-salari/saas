@@ -501,11 +501,10 @@ def test_ledger_pagination_stable_sequence(client, wallet, platform_operator):
 
 
 def test_credit_consumption_not_a_commercial_access_bypass(wallet, consumer, owner):
-    from apps.entitlements.services import can_use_feature
+    from apps.entitlements.services import organization_has_feature
 
     consume(reserve(wallet, consumer), consumer, 10)
-    assert not can_use_feature(
-        user=owner,
+    assert not organization_has_feature(
         organization_id=wallet.organization_id,
         product_code="hiflow",
         feature_code="projects",

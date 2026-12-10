@@ -6,7 +6,9 @@
       "features": [
         {
           "code": "projects",
-          "name": "Projects"
+          "name": "Projects",
+          "service_feature_id": "example.projects",
+          "description": "Example only: replace with service-owned feature metadata."
         }
       ]
     }

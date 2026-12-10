@@ -29,7 +29,7 @@ class BillingMixin:
             "Active organization owner only; no staff bypass. Paginated, 50 per "
             "page. IRR integer final payable amount, no tax calculation or legal "
             "invoice. Immutable plan revisions; each includes the same seat "
-            "capacity for every listed feature. No purchase or seats created by "
+            "capacity for every listed feature, enforced by the product. No purchase made by "
             "reading."
         ),
     )
@@ -147,7 +147,8 @@ class OrderCancelView(BillingMixin, APIView):
             "Active organization owner only. Paginated, 50 per page. Manual renewal"
             " only, no recurring charge. End is exclusive; expired access is denied"
             " without deleting product data. Revoked linked grants flag revoked "
-            "state. No automatic seats on purchase; existing assigned seats survive"
+            "state. User authorization and capacity enforcement belong to the product; "
+            "no central assignment occurs on"
             " renewal. No plan change, proration, grace period or refund "
             "automation."
         ),

@@ -20,11 +20,9 @@ from apps.entitlements.models import FeatureGrant, SeatAssignment
 from apps.entitlements.policy import grant_status
 from apps.entitlements.selectors import active_grants, sections_for
 from apps.entitlements.services import (
-    assign_seat,
-    can_use_feature,
+    organization_has_feature,
     provision_grant,
     provision_grant_as_operator,
-    release_seat,
     revoke_grant,
     revoke_grant_as_operator,
 )
@@ -66,9 +64,9 @@ def test_operator_provision_and_revoke_are_audited_idempotently(platform_operato
     assert event.payload["seat_limit"] == 2 and "reference" not in event.payload
     audit = AuditEntry.objects.get(action="entitlement.provisioned")
     assert audit.actor_id == platform_operator.pk
-    assert counts() == tuple(value + 1 for value in before)
+    assert counts() == (before[0] + 1, before[1] + 2, before[2] + 2)
     same = provision_grant_as_operator(actor=platform_operator, **params)
-    assert same.pk == grant.pk and counts() == tuple(value + 1 for value in before)
+    assert same.pk == grant.pk and counts() == (before[0] + 1, before[1] + 2, before[2] + 2)
     revoked = revoke_grant_as_operator(
         actor=platform_operator, organization_id=grant.organization_id, grant_id=grant.pk
     )
@@ -193,13 +191,9 @@ def test_unrelated_database_integrity_error_is_not_masked(params):
     assert counts() == before
 
 
-@pytest.mark.parametrize("operation", ["provision", "revoke", "assign", "release"])
+@pytest.mark.parametrize("operation", ["provision", "revoke"])
 def test_event_failure_rolls_back_entitlement_operations(params, owner, operation):
     grant = provision_grant(**params) if operation != "provision" else None
-    if operation == "release":
-        assign_seat(
-            actor=owner, organization_id=grant.organization_id, grant_id=grant.pk, user_id=owner.pk
-        )
     before = counts()
     with patch("apps.integrations.services.OutboxEvent.objects.create", side_effect=RuntimeError):
         with pytest.raises(RuntimeError):
@@ -207,25 +201,17 @@ def test_event_failure_rolls_back_entitlement_operations(params, owner, operatio
                 provision_grant(**params)
             elif operation == "revoke":
                 revoke_grant(organization_id=grant.organization_id, grant_id=grant.pk)
-            else:
-                function = assign_seat if operation == "assign" else release_seat
-                function(
-                    actor=owner,
-                    organization_id=grant.organization_id,
-                    grant_id=grant.pk,
-                    user_id=owner.pk,
-                )
     assert counts() == before
     if grant:
         grant.refresh_from_db()
         assert grant.revoked_at is None
-    assert SeatAssignment.objects.count() == (1 if operation == "release" else 0)
+    assert not SeatAssignment.objects.exists()
 
 
 def test_boundaries_are_consistent_between_policy_query_gate_and_api(
     client, owner, org, grant, feature
 ):
-    assign_seat(actor=owner, organization_id=org.pk, grant_id=grant.pk, user_id=owner.pk)
+    SeatAssignment.objects.get_or_create(grant=grant, user=owner)
     for at, expected in [
         (grant.starts_at - timedelta(microseconds=1), "scheduled"),
         (grant.starts_at, "active"),
@@ -235,14 +221,14 @@ def test_boundaries_are_consistent_between_policy_query_gate_and_api(
         with patch("django.utils.timezone.now", return_value=at):
             assert grant_status(grant) == expected
             assert active_grants(FeatureGrant.objects.all()).exists() == (expected == "active")
-            assert can_use_feature(
-                user=owner, organization_id=org.pk, product_code="hiflow", feature_code="projects"
+            assert organization_has_feature(
+                organization_id=org.pk, product_code="hiflow", feature_code="projects"
             ) == (expected == "active")
             detail = client.get(reverse("grant", args=[org.pk, grant.pk]))
             assert detail.data["status"] == expected
             access = client.get(access_url(org, feature))
-            assert access.data["can_access"] == (expected == "active")
-            assert access.data["reason"] == ("allowed" if expected == "active" else expected)
+            assert access.data["licensed"] == (expected == "active")
+            assert access.data["reason"] == expected
     grant.revoked_at = grant.starts_at - timedelta(days=1)
     grant.save()
     assert grant_status(grant, at=grant.starts_at) == "revoked"
@@ -251,26 +237,26 @@ def test_boundaries_are_consistent_between_policy_query_gate_and_api(
 def test_detail_capacity_and_reference_not_exposed(client, owner, org, grant):
     url = reverse("grant", args=[org.pk, grant.pk])
     data = client.get(url).data
-    assert data["seats_used"] == 0 and data["seats_available"] == 1 and data["status"] == "active"
+    assert data["licensed_user_limit"] == 1 and data["status"] == "active"
     assert "provision_reference" not in data
-    assign_seat(actor=owner, organization_id=org.pk, grant_id=grant.pk, user_id=owner.pk)
+    SeatAssignment.objects.get_or_create(grant=grant, user=owner)
     data = client.get(url).data
-    assert data["seats_used"] == 1 and data["seats_available"] == 0
+    assert not {"seats_used", "seats_available", "seat_limit"} & data.keys()
     revoke_grant(organization_id=org.pk, grant_id=grant.pk)
     data = client.get(url).data
-    assert data["seats_used"] == 1 and data["seats_available"] == 0 and data["status"] == "revoked"
+    assert data["licensed_user_limit"] == 1 and data["status"] == "revoked"
     assert "status" not in client.get(reverse("grants", args=[org.pk])).data["results"][0]
 
 
-def test_access_is_own_snapshot_not_arbitrary_user(
+def test_license_snapshot_ignores_individual_assignments(
     client, owner, org, member, membership, grant, feature
 ):
     url = access_url(org, feature)
-    assert client.get(url).data["reason"] == "seat_required"
-    assign_seat(actor=owner, organization_id=org.pk, grant_id=grant.pk, user_id=member.pk)
-    assert client.get(url, {"user_id": str(member.pk)}).data["reason"] == "seat_required"
+    assert client.get(url).data["reason"] == "active"
+    SeatAssignment.objects.create(grant=grant, user=member)
+    assert client.get(url, {"user_id": str(member.pk)}).data["reason"] == "active"
     client.force_authenticate(member)
-    assert client.get(url).data["reason"] == "allowed"
+    assert client.get(url).data["reason"] == "active"
     assert client.get(reverse("grant", args=[org.pk, grant.pk])).status_code == 403
     assert "no-store" in client.get(url)["Cache-Control"]
 
@@ -281,8 +267,8 @@ def test_existing_unlicensed_and_unknown_features(client, org, feature):
     assert response.data == {
         "feature_id": str(feature.pk),
         "licensed": False,
-        "assigned": False,
-        "can_access": False,
+        "service_feature_id": None,
+        "product_authorization_required": True,
         "reason": "unlicensed",
     }
     assert client.get(reverse("feature-access", args=[org.pk, uuid.uuid4()])).status_code == 404
@@ -322,20 +308,17 @@ def test_grant_detail_cannot_use_other_organization_id(
     assert client.get(reverse("grant", args=[org.pk, uuid.uuid4()])).status_code == 404
 
 
-def test_can_use_feature_checks_database_user_state_not_stale_object(owner, org, grant):
-    assign_seat(actor=owner, organization_id=org.pk, grant_id=grant.pk, user_id=owner.pk)
+def test_disabled_user_cannot_read_commercial_state(client, owner, org, grant):
     type(owner).objects.filter(pk=owner.pk).update(is_active=False)
-    assert owner.is_active  # Old in-memory object must not authorize the disabled identity.
-    assert not can_use_feature(
-        user=owner, organization_id=org.pk, product_code="hiflow", feature_code="projects"
-    )
+    assert owner.is_active
+    assert client.get(reverse("feature-access", args=[org.pk, grant.feature_id])).status_code == 404
 
 
-def test_database_outage_never_grants_access(owner, org):
-    with patch("apps.entitlements.services.Membership.objects.filter", side_effect=DatabaseError):
+def test_database_outage_never_reports_commercial_license(org):
+    with patch("apps.entitlements.services.FeatureGrant.objects.filter", side_effect=DatabaseError):
         with pytest.raises(DatabaseError):
-            can_use_feature(
-                user=owner, organization_id=org.pk, product_code="hiflow", feature_code="projects"
+            organization_has_feature(
+                organization_id=org.pk, product_code="hiflow", feature_code="projects"
             )
 
 
@@ -345,15 +328,15 @@ def test_new_routes_are_read_only(client, org, grant, feature):
             assert getattr(client, method)(url, {}, format="json").status_code == 405
 
 
-def test_real_session_seat_mutations_require_csrf(owner, org, grant):
+def test_real_session_cannot_mutate_retired_seats(owner, org, grant):
     browser = APIClient(enforce_csrf_checks=True)
     browser.force_login(owner)
-    url = reverse("seat", args=[org.pk, grant.pk, owner.pk])
-    assert browser.put(url).status_code == 403
-    token = browser.get(reverse("accounts:csrf")).data["csrf_token"]
-    assert browser.put(url, HTTP_X_CSRFTOKEN=token).status_code == 200
-    assert browser.delete(url).status_code == 403
-    assert browser.delete(url, HTTP_X_CSRFTOKEN=token).status_code == 204
+    assert (
+        browser.put(
+            f"/api/v1/organizations/{org.pk}/grants/{grant.pk}/seats/{owner.pk}/"
+        ).status_code
+        == 404
+    )
 
 
 def test_sections_query_count_does_not_scale_with_features(
@@ -486,7 +469,12 @@ def test_demo_operator_missing_entitlement_permission_rolls_back_everything(
         lambda prompt: "demo-password-12345",
     )
     with pytest.raises(CommandError, match="manage_entitlements"):
-        call_command("bootstrap_demo", operator=owner.username, stdout=StringIO())
+        call_command(
+            "bootstrap_demo",
+            operator=owner.username,
+            service_feature_id="test.projects",
+            stdout=StringIO(),
+        )
     assert not get_user_model().objects.filter(username__startswith="demo-owner").exists()
     assert not Organization.objects.exists()
     assert not Product.objects.exists() and not CatalogChange.objects.exists()
