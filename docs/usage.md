@@ -142,7 +142,7 @@ consume_credits(consumer=identity, organization_id=org_id, reservation_id=held.p
 snapshot واحد تضمین نمی‌کنند. sequence برای تشخیص ترتیب/فاصله است، نه cursor یا API export
 جامع. پاسخ snapshot یک زمان واحد دارد؛ timestamp مؤثر رزروهای هر پاسخ نیز یکسان است.
 
-تمام مسیرها و پاسخ‌ها در Swagger `/api/docs/` مستندند. این مرحله ۳ مسیر/۳ عملیات می‌افزاید؛
+تمام مسیرها و پاسخ‌ها در Swagger `/api/docs` مستندند. این مرحله ۳ مسیر/۳ عملیات می‌افزاید؛
 کل پروژه **۳۹ مسیر / ۴۴ عملیات HTTP** دارد و تطابق resolver و schema تست می‌شود.
 
 ## فرمان‌ها

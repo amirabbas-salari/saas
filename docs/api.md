@@ -1,6 +1,7 @@
 # API v1 — current platform
 
-Interactive Swagger UI: `GET /api/docs/` (public; no login required).
+Interactive Swagger UI: `GET /api/docs` (public; no login or redirect required).
+`GET /api/docs/` is also supported; the old `/api/v1/docs/` route is removed.
 Machine-readable OpenAPI: `GET /api/v1/schema/` (public; no login required).
 Schema is also generated/validated in CI; it is not a claim of a completed product API.
 Business endpoints require an authenticated Django session. Health checks and the accounts
@@ -13,7 +14,7 @@ No permissive CORS or cross-product cookie sharing is configured.
 
 ## Swagger UI
 
-1. Open `/api/docs/` on the application's own host; UI and schema are public, no login needed.
+1. Open `/api/docs` on the application's own host; UI and schema are public, no login needed.
 2. To execute protected APIs, sign in through the page's login link or the accounts login
    operation. A central superuser has no automatic organization bypass. Use the demo bootstrap
    described in README for tenant data; viewing docs never grants API permissions.

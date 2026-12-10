@@ -53,7 +53,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api-auth/", include("rest_framework.urls")),
     path("api/v1/schema/", never_cache(SpectacularAPIView.as_view()), name="schema"),
-    path("api/docs/", SwaggerUIView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/docs", SwaggerUIView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/docs/", SwaggerUIView.as_view(url_name="schema"), name="swagger-ui-slash"),
     path("api/v1/accounts/", include("apps.accounts.urls")),
     path("api/v1/me/", MeView.as_view(), name="me"),  # Backward-compatible alias.
     path("api/v1/products/", ProductListView.as_view(), name="products"),

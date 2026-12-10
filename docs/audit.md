@@ -171,4 +171,4 @@ pytest tests/test_audit.py tests/test_openapi.py -q
 python manage.py spectacular --validate --fail-on-warn --file /tmp/openapi.yaml
 ```
 
-هر دو API و تمام query parameterها/خطاهای 400/403/404 در Swagger `/api/docs/` مستندند.
+هر دو API و تمام query parameterها/خطاهای 400/403/404 در Swagger `/api/docs` مستندند.

@@ -4,7 +4,7 @@
 
 ## دسترسی عمومی Swagger — آخرین تغییر
 
-- UI در `/api/docs/` و OpenAPI در `/api/v1/schema/` بدون نشست 200 می‌دهند؛ redirect ورود حذف شد.
+- UI در `/api/docs` و OpenAPI در `/api/v1/schema/` بدون نشست 200 می‌دهند؛ redirect ورود حذف شد.
 - هر دو همچنان no-store؛ کوکی CSRF عمومی برای اجرای login از Swagger حفظ شد.
 - APIهای محافظت‌شده، permissionهای سازمان و CSRF تغییری نکردند؛ گردش واقعی از مشاهدهٔ ناشناس
   به login، چرخش CSRF، عملیات مجاز و logout تست شد. پس از logout مستندات 200 ولی API خصوصی 403 است.

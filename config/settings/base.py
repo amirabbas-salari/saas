@@ -91,7 +91,7 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "SaaS Platform API",
     "VERSION": "0.1.0",
     "DESCRIPTION": (
-        "Multi-organization SaaS backend. Public documentation at /api/docs/. "
+        "Multi-organization SaaS backend. Public documentation at /api/docs. "
         "Sign in at /api-auth/login/ to execute protected APIs. "
         "Requests use the browser session, not JWT/Bearer tokens. Mutations "
         "require CSRF, including "
