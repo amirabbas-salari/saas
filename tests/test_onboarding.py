@@ -35,17 +35,9 @@ def register(browser, **changes):
     )
 
 
-def test_real_csrf_registration_login_create_buy():
-    # Full CSRF/browser setup is exercised separately with a populated plan below.
+def test_public_registration_without_csrf_and_no_implicit_login():
     browser = APIClient(enforce_csrf_checks=True)
-    assert register(browser).status_code == 403
-    token = browser.get(reverse("accounts:csrf")).data["csrf_token"]
-    response = browser.post(
-        reverse("accounts:register"),
-        {"username": "new-user", "password": PASSWORD, "password_confirm": PASSWORD},
-        format="json",
-        HTTP_X_CSRFTOKEN=token,
-    )
+    response = register(browser)
     assert response.status_code == 201
     user = get_user_model().objects.get(username="new-user")
     assert user.is_active and not user.is_staff and not user.is_superuser

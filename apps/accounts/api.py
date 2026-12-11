@@ -4,7 +4,6 @@ from django.db import transaction
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers
@@ -53,17 +52,17 @@ class CSRFView(AccountView):
         return Response({"csrf_token": get_token(request)})
 
 
-# SessionAuthentication does NOT check CSRF on anonymous requests. Protect the entire
-# dispatch explicitly to prevent login CSRF, not just requests with an existing session.
+# CSRF is centrally enforced by config.csrf and API_CSRF_EXEMPT_VIEWS.
 @method_decorator(transaction.non_atomic_requests, name="dispatch")
-@method_decorator(csrf_protect, name="dispatch")
 @method_decorator(sensitive_post_parameters("password"), name="dispatch")
 @extend_schema_view(
     post=extend_schema(
         tags=["Accounts"],
         summary="Sign in with username and password",
         description=(
-            "Public but CSRF-protected. Invalid/missing/inactive accounts return "
+            "Public; CSRF follows central settings "
+            "(exempt by default, including existing sessions). "
+            "Invalid/missing/inactive accounts return "
             "the same 400. Sets an HttpOnly session cookie and rotates CSRF; use "
             "the returned csrf_token or latest cookie. Login is rate-limited."
         ),
@@ -95,7 +94,6 @@ class LoginView(AccountView):
         return Response({"user": UserSerializer(user).data, "csrf_token": get_token(request)})
 
 
-@method_decorator(csrf_protect, name="dispatch")
 @extend_schema_view(
     post=extend_schema(
         tags=["Accounts"],
@@ -242,7 +240,6 @@ class AccountOrganizationsView(ListAPIView):
 
 
 @method_decorator(transaction.non_atomic_requests, name="dispatch")
-@method_decorator(csrf_protect, name="dispatch")
 @method_decorator(sensitive_post_parameters("password", "password_confirm"), name="dispatch")
 class RegisterView(AccountView):
     authentication_classes = []
@@ -258,7 +255,8 @@ class RegisterView(AccountView):
         tags=["Accounts"],
         summary="Register an active user",
         description=(
-            "Public, CSRF-protected and DB IP-rate-limited including invalid attempts. "
+            "Public; CSRF follows central settings (exempt by default). "
+            "DB IP-rate-limited including invalid attempts. "
             "Username/password/password_confirm only. No privilege, email verification or SSO. "
             "Uses Django username normalization and password policy. Creates an active ordinary "
             "user and security event atomically. Does NOT log in: call login next. "

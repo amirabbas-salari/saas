@@ -22,12 +22,12 @@
 ## API
 
 پیشوند: `/api/v1/accounts/`؛ پاسخ‌ها `Cache-Control: no-store` دارند.
-ورودی JSON و عملیات تغییردهنده، هدر `X-CSRFToken` می‌خواهند.
+عملیات تغییردهنده به‌جز login و ثبت‌نام عمومی، هدر `X-CSRFToken` می‌خواهند.
 
 | روش | مسیر | رفتار |
 | --- | --- | --- |
 | GET | `csrf/` | عمومی؛ تنظیم cookie CSRF و بازگرداندن `csrf_token` |
-| POST | `login/` | عمومی ولی CSRF اجباری؛ ورود با username/password |
+| POST | `login/` | عمومی و بدون نیاز به CSRF؛ ورود با username/password |
 | POST | `logout/` | CSRF اجباری؛ خروج نشست فعلی؛ تکرار بعد از خروج هم 204 |
 | GET | `me/` | هویت جاری: id، username، first_name، last_name |
 | GET | `organizations/` | عضویت‌های فعال خود کاربر، نقش و مجوزهای مؤثر در هر سازمان |
@@ -100,12 +100,10 @@ Django هنگام ورود session key و CSRF را می‌چرخاند؛ پس �
 
 ```javascript
 const base = '/api/v1/accounts';
-const csrfResponse = await fetch(`${base}/csrf/`, { credentials: 'same-origin' });
-const { csrf_token } = await csrfResponse.json();
 const response = await fetch(`${base}/login/`, {
   method: 'POST',
   credentials: 'same-origin',
-  headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf_token },
+  headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ username, password }), // مقادیر فرم؛ هرگز log نشوند
 });
 if (!response.ok) throw new Error(`Sign-in failed (${response.status})`);
@@ -192,7 +190,7 @@ migration جدید فقط مدل‌های accounts را تغییر می‌دهد
 
 ## ثبت‌نام و شناسه زیرسرویس
 
-POST register با CSRF و محدودیت DB تلاش، حساب عادی فعال می‌سازد؛ login جدا لازم است.
+POST register بدون نیاز به CSRF و با محدودیت DB تلاش، حساب عادی فعال می‌سازد؛ login جدا لازم است.
 GET service-identities فقط نگاشت خود کاربر را می‌دهد، نه احراز هویت HiFlow. جزئیات، ورودی‌ها و
 تغییر ایجاد سازمان در [راهنمای onboarding](onboarding-and-identities.md) آمده است.
 
@@ -212,3 +210,57 @@ GET/PATCH هر دو alias me اکنون access read-only با مجوزهای م�
 WebSocket اعلان‌ها نشست/session_version و عضویت را هر سه ثانیه مجدد بررسی می‌کند؛ logout،
 تغییر رمز، revoke و تعلیق در بازه بعدی اتصال را می‌بندند.
 [قرارداد کامل](realtime-and-governance.md).
+
+
+## استثنای صریح CSRF برای ورود و ثبت‌نام عمومی
+
+طبق درخواست محصول، فقط POST /api/v1/accounts/login/ و POST /api/v1/accounts/register/
+نیاز به CSRF ندارند؛ حتی با cookie نشست قبلی یا CSRF نامعتبر. bootstrap قبل از این دو لازم
+نیست. ورود همچنان cookie/session و CSRF را می‌چرخاند و csrf_token جدید را برای عملیات
+محافظت‌شدهٔ بعدی برمی‌گرداند؛ پاسخ ثبت‌نام تغییر نکرده و auto-login ندارد.
+
+این تصمیم حفاظت CSRF و بررسی Origin ناشی از آن را برای همین دو endpoint حذف می‌کند؛
+به‌ویژه خطر login CSRF/session swapping پذیرفته شده است. CORS باز نشده و cookieها همچنان
+HttpOnly/SameSite و در production Secure هستند، اما CORS یا rate limit جایگزین حفاظت
+login CSRF نیستند. محدودیت تلاش ورود/ثبت‌نام، اعتبارسنجی رمز، ورودی strict و no-store حفظ شده‌اند.
+logout، ویرایش پروفایل، تغییر رمز، ابطال نشست، ساخت سازمان، اعلان‌ها، انتقال مالکیت، تمام
+مسیرهای دعوت (از جمله invitations/register) و صفحات HTML /api-auth/login/ و admin همچنان
+CSRF دارند. GET csrf حذف نشده است؛ Swagger و callerهای دیگر می‌توانند از آن استفاده کنند.
+
+
+## کنترل متمرکز CSRF در settings و middleware
+
+کنترل CSRF از decoratorهای API برداشته و در `config.csrf.PlatformCsrfViewMiddleware`
+متمرکز شده است. این کلاس از middleware رسمی Django ارث می‌برد؛ بررسی token، Origin،
+Referer، کوکی و چرخش همان پیاده‌سازی Django است. علت subclass آن است که DRF callbackها
+را csrf_exempt می‌کند و SessionAuthentication تنها برای کاربر احرازهویت‌شده CSRF را بررسی
+می‌کند؛ middleware معمول Django به‌تنهایی POST ناشناسِ API را پوشش نمی‌دهد.
+
+پیکربندی فعلی در settings:
+
+```python
+MIDDLEWARE = [
+    # ... SessionMiddleware باید پیش از CSRF باشد.
+    "config.csrf.PlatformCsrfViewMiddleware",
+    # ... به‌جای django.middleware.csrf.CsrfViewMiddleware، نه همراه آن.
+]
+API_CSRF_EXEMPT_VIEWS = {
+    "apps.accounts.api.LoginView": ("POST",),
+    "apps.accounts.api.RegisterView": ("POST",),
+}
+```
+
+فقط دو استثنای قبلی محصول حفظ شده‌اند. برای الزام CSRF حتی روی login/register، mapping
+را `{}` کنید؛ نیازی به تغییر viewها نیست. این استثنا با نام کامل کلاس و روش دقیق HTTP
+است، نه پیشوند URL یا wildcard. هم middleware و هم OpenAPI از همین policy استفاده می‌کنند.
+APIView جدید به‌صورت پیش‌فرض برای همه روش‌های unsafe محافظت می‌شود، حتی با AllowAny و
+authentication_classes خالی. سیاست HTML/admin معمول Django تغییری نکرده؛ decorator
+ensure_csrf_cookie در صفحه Swagger/دعوت فقط برای صدور cookie است، نه مجوز یا استثنای API.
+
+SessionAuthentication استاندارد DRF حفظ شده و برای درخواست تأییدشده دوباره بررسی نمی‌کند؛
+مسیر اصلی کنترل در middleware است. نبود/ترتیب اشتباه middleware یا پیکربندی نامعتبر استثناها
+با system checkهای accounts.E003/E004 گزارش می‌شود. middleware ردکردن CSRF را قبل از view
+انجام می‌دهد؛ ممکن است بدنه 403 از نوع HTML باشد و برای APIها no-store تنظیم می‌شود.
+این جابه‌جایی نیاز به ارسال token توسط کلاینت را حذف نمی‌کند؛ فرانت‌اند هنوز برای عملیات
+محافظت‌شده X-CSRFToken می‌فرستد، ترجیحاً از HTTP interceptor مشترک. CORS، Session و
+کنترل Origin WebSocket عوض نشده‌اند.

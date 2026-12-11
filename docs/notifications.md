@@ -122,7 +122,7 @@ PUT فیلد ناشناخته، رشتهٔ Boolean و عدد ۰/۱ را رد م�
 PATCH نداریم. برای جلوگیری از نقض constraint در عقب‌رفتن مختصر ساعت، read_at از delivered_at
 کمتر نمی‌شود؛ همگام‌بودن ساعت نودها همچنان مسئولیت استقرار است.
 
-صندوق **۵ مسیر / ۶ عملیات** و ابلاغیه **۳ مسیر / ۴ عملیات** دارند؛ با افزوده‌های حاکمیت و انتشار، کل پروژه **۶۰ مسیر / ۷۳ عملیات HTTP** است؛ WebSocket خارج از OpenAPI است.
+صندوق **۵ مسیر / ۶ عملیات** و ابلاغیه **۳ مسیر / ۴ عملیات** دارند؛ با افزوده‌های حاکمیت و انتشار، کل پروژه **۶۲ مسیر / ۷۵ عملیات HTTP** است؛ WebSocket خارج از OpenAPI است.
 همه در Swagger `/api/docs` ثبت‌اند و guard تطابق resolver/OpenAPI وجود دارد. خطاهای داخلی
 ایجاد: invalid_notification (400)، notification_key_conflict (409)، missing recipient membership
 (404)؛ این‌ها API عمومی ایجاد اعلان نیستند.
@@ -273,3 +273,12 @@ Rollback سازمان overrideهای notices.send را حذف می‌کند چو
 جدید استثنای مجوزدار است و category در آن activity یا official_notice است. راه‌اندازی ASGI،
 محدودیت sampling سه‌ثانیه‌ای، سقف ۵۰۰ تحویل، نقش مدیر سرویس و APIهای دقیق در
 [اعلان زنده و حاکمیت](realtime-and-governance.md) آمده است و بر محدودیت‌های تاریخی مقدم است.
+
+
+## دسته‌های اعلان و تیکت WebSocket
+
+`GET /api/v1/organizations/{organization_id}/notifications/categories/` برای metadata دسته‌ها
+و `POST /api/v1/organizations/{organization_id}/notifications/ws-ticket/` برای تیکت
+یک‌بارمصرف مقید به نشست/کاربر/سازمان/Origin اضافه شدند. صدور با session+CSRF و handshake
+با subprotocol notifications.ticket.v1 و اولین پیام authenticate انجام می‌شود؛ URL تیکت ندارد.
+قرارداد، نمونه پاسخ و اتصال فرانت‌اند، حدود و migration در [مستندات تیکت](notification-metadata-and-tickets.md).

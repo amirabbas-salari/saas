@@ -10,7 +10,7 @@
 
 ## گردش کار HTTP
 
-1. `GET /api/v1/accounts/csrf/`؛ Cookie و csrf_token را بگیرید.
+1. برای login و ثبت‌نام عمومی دریافت CSRF اولیه لازم نیست؛ endpoint دریافت CSRF برای سایر callerها باقی است.
 2. `POST /api/v1/accounts/register/` با JSON:
 
    ```json
@@ -21,12 +21,12 @@
    }
    ```
 
-   CSRF حتی برای anonymous لازم است. فقط همین سه فیلد پذیرفته می‌شوند؛ is_staff، role،
+   CSRF لازم نیست، حتی با نشست موجود. فقط همین سه فیلد پذیرفته می‌شوند؛ is_staff، role،
    is_active، email و شناسه دلخواه رد می‌شوند. پاسخ 201 فقط اطلاعات عمومی User است.
    حساب عادی فعال ساخته می‌شود، password با Django hash می‌شود و validatorهای رمز فعال‌اند.
    ثبت‌نام نشست ایجاد نمی‌کند: کاربر باید با login وارد شود. این تصمیم از نوشتن نشست نیمه‌کاره
    همراه تراکنش ثبت‌نام جلوگیری و رفتار مرحله ورود را صریح نگه می‌دارد.
-3. `POST /api/v1/accounts/login/` با username/password؛ CSRF جدید برگشتی بعد از login را استفاده کنید.
+3. `POST /api/v1/accounts/login/` با username/password و بدون CSRF؛ برای عملیات بعدی CSRF جدید برگشتی بعد از login را استفاده کنید.
 4. `POST /api/v1/organizations/` با نشست و CSRF:
 
    ```json
@@ -70,7 +70,7 @@
   یا تضمین DDoS نیست. پاک‌سازی bucketها از ابزار موجود purge_login_buckets انجام می‌شود؛
   retention را با پنجره onboarding هماهنگ کنید. مقادیر کمِ retention محدودیت را زود پاک می‌کنند.
 - ثبت‌نام و security event اتمیک‌اند. حساب جدید هیچ مجوز staff، عضویت یا subscription ضمنی ندارد.
-  endpointها no-store و CSRF-protected هستند؛ هیچ JWT صادر نمی‌شود.
+  endpointها no-store هستند؛ به‌جز login/register عمومی، mutationها CSRF دارند؛ هیچ JWT صادر نمی‌شود.
 
 ## نگاشت شناسه‌ها
 

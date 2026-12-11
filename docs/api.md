@@ -5,11 +5,11 @@ Interactive Swagger UI: `GET /api/docs` (public; no login or redirect required).
 Machine-readable OpenAPI: `GET /api/v1/schema/` (public; no login required).
 Schema is also generated/validated in CI; it is not a claim of a completed product API.
 Business endpoints require an authenticated Django session. Health checks and the accounts
-CSRF/register/login/logout endpoints and invitation inspect/register allow anonymous callers; unsafe methods still enforce CSRF.
+CSRF/register/login/logout endpoints and invitation inspect/register allow anonymous callers; unsafe methods enforce CSRF except the public accounts login/register endpoints.
 The accounts module is detailed in [accounts.md](accounts.md); organization-scoped access and
 invitation-only enrollment are detailed in [organization-access.md](organization-access.md).
 An identity without active membership can manage its account/accept invitations but cannot use business data.
-Unsafe methods require a CSRF token; use a same-origin frontend/BFF, not browser localhost URLs.
+Unsafe methods except public accounts login/register require a CSRF token; use a same-origin frontend/BFF, not browser localhost URLs.
 No permissive CORS or cross-product cookie sharing is configured.
 
 ## Swagger UI
@@ -81,9 +81,9 @@ pytest tests/test_openapi.py -q
 | GET | `/health/live/` | Process liveness |
 | GET | `/health/ready/` | Database reachability (not migration / broker readiness) |
 | GET | `/api/v1/accounts/csrf/` | Public CSRF bootstrap |
-| POST | `/api/v1/accounts/register/` | Public CSRF-protected username/password registration; active ordinary user, no automatic login |
+| POST | `/api/v1/accounts/register/` | Public username/password registration without CSRF; active ordinary user, no automatic login |
 | GET | `/api/v1/accounts/service-identities/` | Current user mappings only, no self-binding |
-| POST | `/api/v1/accounts/login/` | Password login; CSRF required even for anonymous callers |
+| POST | `/api/v1/accounts/login/` | Password login without CSRF; returns a rotated token for subsequent protected writes |
 | POST | `/api/v1/accounts/logout/` | Idempotent current-session logout; CSRF required |
 | GET, PATCH | `/api/v1/accounts/me/` | Current identity / edit first_name and last_name only |
 | GET, PATCH | `/api/v1/me/` | Backward-compatible alias for accounts/me |
@@ -228,7 +228,7 @@ must be escaped by the frontend. Opt-out suppresses only future new activity key
 administrative notices or already-delivered messages. Suppressed keys remain suppressed on retries.
 All responses/errors are no-store; writes require CSRF. Message content is not copied to Audit/Outbox.
 
-Registration is IP-rate-limited, requires CSRF and does not log in automatically. Service mapping
+Public account registration is IP-rate-limited, does not require CSRF and does not log in automatically. Service mapping
 GETs expose only the current user or owner-authorized organization. No public bind/rebind or
 remote-service provisioning API exists. Purchases still require manual IRR operator confirmation.
 
@@ -263,3 +263,36 @@ WebSocket read-only با session و Origin هم‌مبدأ برای صندوق �
 در سطح سازمان/سراسری پیاده شده‌اند. هیچ permission داخلی HiFlow یا SSO ایجاد نشده است.
 قرارداد فعلی و محدودیت‌های sampling/سقف audience/rollout در
 [اعلان زنده و حاکمیت](realtime-and-governance.md) بر اشاره‌های تاریخی نبود WebSocket مقدم است.
+
+
+### CSRF exception: public password login and signup
+
+Only POST /api/v1/accounts/login/ and POST /api/v1/accounts/register/ omit CSRF enforcement
+and the OpenAPI csrfAuth requirement, including when an existing session cookie is present.
+No new CORS policy is enabled. CSRF Origin rejection no longer protects these two endpoints;
+this explicitly accepts the login-CSRF risk. Login still returns csrf_token and rotates the
+cookie for later writes. Invitation signup, logout, other mutations and HTML login/admin
+remain protected. The CSRF bootstrap endpoint is retained, but is not a prerequisite for
+public password login/signup.
+
+
+### Central CSRF policy
+
+API CSRF enforcement now lives in `config.csrf.PlatformCsrfViewMiddleware`, replacing the plain
+Django CsrfViewMiddleware at the same point after SessionMiddleware. Unlike the plain middleware,
+it also protects DRF anonymous unsafe requests. API views no longer use csrf_protect decorators
+or per-view CSRF schema flags. `API_CSRF_EXEMPT_VIEWS` in settings is the shared runtime/OpenAPI
+policy; it currently exempts only POST on the public accounts LoginView and RegisterView. An
+empty mapping protects those too. New DRF views are protected by default. Safe HTTP methods
+and ordinary HTML CSRF behavior are unchanged. Clients still send X-CSRFToken for protected writes;
+central middleware does not automatically attach it. CSRF failures may be HTML 403 before the view
+runs and are no-store for APIs. See accounts.md for configuration and system-check guards.
+
+
+## دسته‌های اعلان و تیکت WebSocket
+
+`GET /api/v1/organizations/{organization_id}/notifications/categories/` برای metadata دسته‌ها
+و `POST /api/v1/organizations/{organization_id}/notifications/ws-ticket/` برای تیکت
+یک‌بارمصرف مقید به نشست/کاربر/سازمان/Origin اضافه شدند. صدور با session+CSRF و handshake
+با subprotocol notifications.ticket.v1 و اولین پیام authenticate انجام می‌شود؛ URL تیکت ندارد.
+قرارداد، نمونه پاسخ و اتصال فرانت‌اند، حدود و migration در [مستندات تیکت](notification-metadata-and-tickets.md).

@@ -59,24 +59,41 @@ def test_login_rotates_session_and_csrf_returns_only_public_fields(browser, owne
     )
 
 
-def test_anonymous_login_requires_csrf(browser, owner):
-    response = browser.post(
-        reverse("accounts:login"), {"username": owner.username, "password": "test-password-123"}
-    )
-    assert response.status_code == 403
-    assert not SecurityEvent.objects.exists()
-    assert not LoginBucket.objects.exists()
-
-
-def test_untrusted_origin_cannot_login(browser, owner):
+def test_anonymous_login_without_csrf_succeeds_and_returns_token_for_later_writes(browser, owner):
     response = browser.post(
         reverse("accounts:login"),
         {"username": owner.username, "password": "test-password-123"},
         format="json",
-        HTTP_X_CSRFTOKEN=csrf(browser),
+    )
+    assert response.status_code == 200
+    assert response.json()["csrf_token"]
+    assert SecurityEvent.objects.get().kind == "login"
+    assert (
+        browser.patch(reverse("accounts:me"), {"first_name": "No"}, format="json").status_code
+        == 403
+    )
+    assert (
+        browser.patch(
+            reverse("accounts:me"),
+            {"first_name": "Yes"},
+            format="json",
+            HTTP_X_CSRFTOKEN=response.json()["csrf_token"],
+        ).status_code
+        == 200
+    )
+
+
+def test_login_does_not_enforce_csrf_origin_or_supplied_token(browser, owner):
+    response = browser.post(
+        reverse("accounts:login"),
+        {"username": owner.username, "password": "test-password-123"},
+        format="json",
+        HTTP_X_CSRFTOKEN="invalid",
         HTTP_ORIGIN="https://attacker.test",
     )
-    assert response.status_code == 403
+    # Explicit product trade-off: CSRF Origin checks no longer protect this endpoint.
+    # This does not enable CORS or allow a foreign page to read the response.
+    assert response.status_code == 200
 
 
 @pytest.mark.parametrize("kind", ["unknown", "wrong", "inactive", "unusable"])

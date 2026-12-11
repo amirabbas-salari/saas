@@ -30,14 +30,19 @@ def session_cookie(user):
     return client.cookies[settings.SESSION_COOKIE_NAME].value
 
 
-def socket(org, cookie=None, origin="http://testserver", host="testserver", query=""):
+def socket(
+    org, cookie=None, origin="http://testserver", host="testserver", query="", subprotocols=None
+):
     headers = [(b"host", host.encode())]
     if origin is not None:
         headers.append((b"origin", origin.encode()))
     if cookie:
         headers.append((b"cookie", f"{settings.SESSION_COOKIE_NAME}={cookie}".encode()))
     return WebsocketCommunicator(
-        application, f"/ws/v1/organizations/{org}/notifications/{query}", headers=headers
+        application,
+        f"/ws/v1/organizations/{org}/notifications/{query}",
+        headers=headers,
+        subprotocols=subprotocols,
     )
 
 
@@ -275,3 +280,134 @@ async def test_official_notice_is_visible_and_triggers_invalidation(owner, org, 
         assert (await comm.receive_json_from())["type"] == "notifications.changed"
     finally:
         await comm.disconnect()
+
+
+@database_sync_to_async
+def issue_ws_ticket(user, org):
+    from django.urls import reverse
+    from rest_framework.test import APIClient
+
+    browser = APIClient(enforce_csrf_checks=True)
+    browser.force_login(user)
+    csrf = browser.get(reverse("accounts:csrf")).data["csrf_token"]
+    response = browser.post(
+        reverse("notification-ws-ticket", args=[org.pk]), {}, format="json", HTTP_X_CSRFTOKEN=csrf
+    )
+    assert response.status_code == 201
+    return response.data, browser.session.session_key
+
+
+async def ticket_socket(org, cookie=None):
+    from apps.notifications.tickets import TICKET_PROTOCOL
+
+    comm = socket(org, cookie, subprotocols=[TICKET_PROTOCOL])
+    assert await comm.connect() == (True, TICKET_PROTOCOL)
+    return comm
+
+
+async def test_ticket_connection_without_cookies_receives_nothing_until_authenticated(
+    owner, org, settings
+):
+    settings.NOTIFICATION_WS_INTERVAL_SECONDS = 0.05
+    data, _ = await issue_ws_ticket(owner, org)
+    comm = await ticket_socket(org.pk)
+    try:
+        assert await comm.receive_nothing(timeout=0.08)
+        await comm.send_json_to({"type": "authenticate", "ticket": data["ticket"]})
+        assert await comm.receive_json_from() == {
+            "type": "notifications.resync",
+            "organization_id": str(org.pk),
+        }
+        await database_sync_to_async(emit_notification)(
+            organization_id=org.pk,
+            recipient_id=owner.pk,
+            idempotency_key=uuid4(),
+            source="test",
+            category="activity",
+            title="Title",
+            body="Body",
+        )
+        assert (await comm.receive_json_from())["type"] == "notifications.changed"
+    finally:
+        await comm.disconnect()
+
+
+async def test_ticket_protocol_does_not_fall_back_to_valid_cookie(owner, org):
+    data, cookie = await issue_ws_ticket(owner, org)
+    comm = await ticket_socket(org.pk, cookie)
+    assert await comm.receive_nothing(timeout=0.08)
+    await comm.send_json_to({"type": "authenticate", "ticket": "invalid"})
+    assert (await comm.receive_output())["code"] == 4403
+    await comm.disconnect()
+
+
+async def test_ticket_replay_is_rejected_on_new_connection(owner, org):
+    data, _ = await issue_ws_ticket(owner, org)
+    first = await ticket_socket(org.pk)
+    await first.send_json_to({"type": "authenticate", "ticket": data["ticket"]})
+    assert (await first.receive_json_from())["type"] == "notifications.resync"
+    await first.disconnect()
+    second = await ticket_socket(org.pk)
+    await second.send_json_to({"type": "authenticate", "ticket": data["ticket"]})
+    assert (await second.receive_output())["code"] == 4403
+    await second.disconnect()
+
+
+async def test_wrong_organization_does_not_consume_ticket(owner, org):
+    data, _ = await issue_ws_ticket(owner, org)
+    comm = await ticket_socket(uuid4())
+    await comm.send_json_to({"type": "authenticate", "ticket": data["ticket"]})
+    assert (await comm.receive_output())["code"] == 4403
+    await comm.disconnect()
+    comm = await ticket_socket(org.pk)
+    await comm.send_json_to({"type": "authenticate", "ticket": data["ticket"]})
+    assert (await comm.receive_json_from())["type"] == "notifications.resync"
+    await comm.disconnect()
+
+
+async def test_pending_ticket_connection_times_out_without_sending_data(owner, org, settings):
+    settings.NOTIFICATION_WS_AUTH_TIMEOUT_SECONDS = 0.15
+    comm = await ticket_socket(org.pk)
+    assert (await comm.receive_output())["code"] == 4408
+    await comm.disconnect()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"ticket": "bad"},
+        {"type": "authenticate", "ticket": "bad", "user_id": "x"},
+        {"type": "subscribe", "ticket": "bad"},
+        [],
+        None,
+    ],
+)
+async def test_ticket_handshake_accepts_only_exact_authentication_message(owner, org, data):
+    comm = await ticket_socket(org.pk)
+    await comm.send_json_to(data)
+    assert (await comm.receive_output())["code"] == 4400
+    await comm.disconnect()
+
+
+async def test_ticket_frame_size_is_bounded(owner, org):
+    comm = await ticket_socket(org.pk)
+    await comm.send_to(text_data="x" * 1025)
+    assert (await comm.receive_output())["code"] == 1009
+    await comm.disconnect()
+
+
+async def test_unknown_subprotocol_is_rejected_without_authentication(owner, org):
+    comm = socket(org.pk, subprotocols=["unknown"])
+    assert await comm.connect() == (False, 4400)
+    await comm.disconnect()
+
+
+async def test_logout_revokes_already_authenticated_ticket_connection(owner, org, settings):
+    settings.NOTIFICATION_WS_INTERVAL_SECONDS = 0.05
+    data, key = await issue_ws_ticket(owner, org)
+    comm = await ticket_socket(org.pk)
+    await comm.send_json_to({"type": "authenticate", "ticket": data["ticket"]})
+    await comm.receive_json_from()
+    await database_sync_to_async(lambda: Session.objects.filter(session_key=key).delete())()
+    assert (await comm.receive_output())["code"] == 4403
+    await comm.disconnect()

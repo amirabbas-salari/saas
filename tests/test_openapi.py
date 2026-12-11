@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 73
+        len(resolved) == 75
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -81,6 +81,10 @@ def test_session_and_csrf_security_matches_runtime(schema):
     for path, operations in paths.items():
         for method, operation in operations.items():
             security = operation.get("security", [])
+            if path in {"/api/v1/accounts/login/", "/api/v1/accounts/register/"}:
+                assert method == "post" and not security
+                assert "403" not in operation["responses"]
+                continue
             if method in {"post", "patch", "put", "delete"}:
                 assert security and all("csrfAuth" in item for item in security)
                 assert "403" in operation["responses"]
@@ -163,7 +167,7 @@ def test_pagination_aliases_and_no_body_operations(schema):
 def test_domain_errors_and_health_responses(schema):
     paths = schema["paths"]
     assert "Retry-After" in paths["/api/v1/accounts/login/"]["post"]["responses"]["429"]["headers"]
-    assert "text/html" in paths["/api/v1/accounts/login/"]["post"]["responses"]["403"]["content"]
+    assert "text/html" in paths["/api/v1/accounts/logout/"]["post"]["responses"]["403"]["content"]
     assert "404" in paths["/api/v1/invitations/accept/"]["post"]["responses"]
     assert not any("/seats/" in path for path in paths)
     assert "503" in paths["/health/ready/"]["get"]["responses"]
@@ -420,3 +424,16 @@ def test_governance_dispatch_and_me_are_documented_with_scoped_access(schema):
     path = "/api/v1/organizations/{organization_id}/notification-dispatches/"
     props = body_schema(schema, path, "post")["properties"]
     assert "category" in props and "is_official" not in props
+
+
+def test_notification_categories_and_ws_ticket_contracts(schema):
+    base = "/api/v1/organizations/{organization_id}/notifications/"
+    categories = schema["paths"][base + "categories/"]
+    ticket = schema["paths"][base + "ws-ticket/"]
+    assert set(categories) == {"get"} and set(ticket) == {"post"}
+    assert categories["get"]["security"] == [{"cookieAuth": []}]
+    assert ticket["post"]["security"] == [{"cookieAuth": [], "csrfAuth": []}]
+    assert "429" in ticket["post"]["responses"] and "201" in ticket["post"]["responses"]
+    props = schema["components"]["schemas"]["TicketResponse"]["properties"]
+    assert set(props) == {"ticket", "expires_in", "expires_at", "subprotocol", "websocket_path"}
+    assert "secret" in props["ticket"]["description"].lower()

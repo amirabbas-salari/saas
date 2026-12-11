@@ -2,7 +2,53 @@
 
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## WebSocket، انتشار سرویس و حاکمیت — آخرین اجرا
+## دسته‌های اعلان و تیکت WebSocket — آخرین اجرا
+
+- SQLite **۹۸۵ موفق، ۶۲ skip**؛ PostgreSQL واقعی موقت **۱۰۴۳ موفق، ۴ skip**.
+  skipهای PostgreSQL فقط guard مخصوص SQLite و سه تست live RabbitMQ هستند.
+- ۲۰ تست metadata/ticket برای دسته‌ها و نقش/override، عضویت/tenant، CSRF و نشست واقعی،
+  secret digest و عدم افشای session، expiry/replay/binding، logout/password/session_version،
+  تعلیق/غیرفعال‌سازی، budget، purge و system checks موفق شدند.
+- کل WebSocket: ۳۷ تست ASGI، شامل ۱۳ تست جدید ticket-mode، بدون نیاز به کوکی در WS،
+  عدم fallback به کوکی، منع replay، tenant اشتباه، auth timeout، شکل/اندازه پیام و logout.
+- سه رقابت PostgreSQL جدید: مصرف هم‌زمان فقط یک برنده؛ Origin نامعتبر نمی‌تواند تیکت صحیح
+  را بسوزاند؛ logout/claim بدون بازیابی نشست یا deadlock. legacy cookie WebSocket حفظ شد.
+- migrationهای قدیمی همچنان با داده قبلی ارتقا/برگشت آزموده شدند؛ جدول تیکت خالی است و
+  پیام/read قبلی تغییر نکرد. migration جدید notifications/0005 برای محیط عملیاتی لازم است.
+- Ruff check/format **۲۱۰ فایل**، system check، migration drift، pip check، diff whitespace و
+  OpenAPI validate/fail-on-warn موفق؛ **۶۲ مسیر / ۷۵ عملیات HTTP**. WebSocket در سند جداست.
+- تست واقعی مرورگر/شبکه/proxy و load-test، RabbitMQ زنده، UI، migration عملیاتی، commit/push
+  و به‌روزرسانی PR انجام نشده‌اند. Origin هم‌مبدأ حفظ شده؛ تیکت CORS/SSO ایجاد نمی‌کند.
+
+## متمرکزسازی CSRF در middleware/settings — اجرای پیش از تیکت
+
+- SQLite **۹۵۱ موفق، ۵۹ skip**؛ PostgreSQL واقعی موقت **۱۰۰۶ موفق، ۴ skip**.
+  skipهای PostgreSQL فقط guard مخصوص SQLite و سه تست live RabbitMQ هستند.
+- ۱۵ آزمون جدید برای DRF ناشناس بدون decorator، SessionAuthentication، HTML معمولی، Origin،
+  روش‌های safe، استثنای settings با نشست موجود، هم‌خوانی OpenAPI، mapping خالی (حفاظت از
+  login/register هم)، system check برای middleware گم‌شده/بدترتیب و استثناهای نامعتبر موفق شدند.
+- csrf_protectهای API و csrf_exempt_methods حذف شدند. middleware سفارشی فقط callbackهای DRF
+  را به بررسی رسمی Django برمی‌گرداند و callback مشترک URL را mutate نمی‌کند. رد CSRF پیش
+  از view روی APIها no-store است؛ استثناهای فعلی login/register حفظ شده‌اند. CSRF در سایر
+  mutationها، از جمله دعوت ناشناس، حفظ شده؛ فرانت‌اند همچنان باید token بفرستد.
+- Ruff check/format **۲۰۱ فایل**، Django check، migration drift، pip check، git diff --check
+  و OpenAPI validate/fail-on-warn موفق؛ schema همچنان **۶۰ مسیر / ۷۳ عملیات HTTP** است.
+- migration جدید، commit/push، تغییر PR یا استقرار در این مرحله انجام نشده است.
+
+## حذف الزام CSRF از login/register عمومی — اجرای پیش از متمرکزسازی
+
+- SQLite **۹۳۶ موفق، ۵۹ skip**؛ PostgreSQL واقعی موقت **۹۹۱ موفق، ۴ skip**. skipهای PostgreSQL
+  همان guard مخصوص SQLite و سه تست live RabbitMQ هستند.
+- ورود بدون token، با token نامعتبر و با نشست موجود؛ ثبت‌نام بدون CSRF و با Origin خارجی،
+  حفظ نشست کاربر قبلی/عدم auto-login، دریافت token جدید ورود و تداوم CSRF در logout/profile
+  آزموده شدند. invalid signup همچنان بودجه IP مصرف می‌کند؛ مسیرهای دعوت همچنان CSRF دارند.
+- OpenAPI برای همین دو endpoint فاقد csrfAuth و 403 جعلی CSRF است؛ سایر عملیات محافظت‌شده‌اند.
+  bootstrap و چرخش توکن حفظ شده؛ CORS تغییری نکرده است. کاهش حفاظت login CSRF صریحاً مستند شد.
+- بررسی Ruff، format، Django check، migration drift، dependency و schema validation اجرا شدند؛
+  schema همچنان ۶۰ مسیر و ۷۳ عملیات HTTP دارد. نیازی به migration جدید نیست.
+- commit/push/deploy در این مرحله انجام نشده است.
+
+## WebSocket، انتشار سرویس و حاکمیت — اجرای پیش از تغییر CSRF
 
 - کل مجموعه: SQLite **۹۳۰ موفق، ۵۹ skip**؛ PostgreSQL واقعی موقت **۹۸۵ موفق، ۴ skip**.
   skipهای PostgreSQL فقط guard مخصوص SQLite و سه تست live RabbitMQ هستند.
