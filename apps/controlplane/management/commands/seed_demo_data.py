@@ -1,16 +1,13 @@
 """Real domain workflows on a synthetic product, strictly in local DEBUG databases."""
 
 import json
-import os
 import re
 from datetime import timedelta
-from getpass import getpass
 from uuid import NAMESPACE_URL, uuid5
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
@@ -42,7 +39,7 @@ from apps.usage.services import (
 )
 
 # Public, intentionally fixed LOCAL fixture password; never used for existing accounts.
-LOCAL_DEMO_ADMIN_PASSWORD = "DemoPass!123"
+LOCAL_DEMO_PASSWORD = "DemoPass!123"
 
 
 class Command(BaseCommand):
@@ -67,6 +64,7 @@ class Command(BaseCommand):
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", namespace):
             raise CommandError("Namespace must be 1–24 lowercase ASCII slug characters.")
         self._created_admin_username = None
+        self._created_demo_users = False
         try:
             manifest = self.seed(namespace, options["operator"])
         except (IntegrityError, ValidationError) as exc:
@@ -74,11 +72,15 @@ class Command(BaseCommand):
                 f"Demo creation refused ({type(exc).__name__}); rolled back."
             ) from None
         self.stdout.write(json.dumps(manifest, ensure_ascii=False, indent=2))
-        if self._created_admin_username:
+        if self._created_demo_users:
             self.stderr.write(
                 "LOCAL DEMO ONLY — never use this public password in production.\n"
+                f"Demo users password: {LOCAL_DEMO_PASSWORD}"
+            )
+        if self._created_admin_username:
+            self.stderr.write(
                 f"Admin username: {self._created_admin_username}\n"
-                f"Admin password: {LOCAL_DEMO_ADMIN_PASSWORD}\n"
+                f"Admin password: {LOCAL_DEMO_PASSWORD}\n"
                 "Admin URL: /admin/"
             )
 
@@ -122,22 +124,8 @@ class Command(BaseCommand):
                 "Reserved demo administrator username already exists; no privileges changed. "
                 "Choose another --namespace or supply a valid --operator."
             )
-        password = os.environ.get("PLATFORM_DEMO_PASSWORD")
-        if password is None:
-            password = getpass(
-                "Password for the six customer demo users (admin password is separate): "
-            )
-            if password != getpass("Repeat demo password: "):
-                raise CommandError("Passwords do not match.")
-        if len(password) < 12:
-            raise CommandError("Demo password must be at least 12 characters.")
-        for name in usernames:
-            try:
-                validate_password(password, user=User(username=name))
-            except ValidationError:
-                raise CommandError(
-                    "Demo password does not meet configured password policy."
-                ) from None
+        # Explicit local fixtures bypass interactive password validation only here.
+        # Global signup/admin password validators are not changed.
         records = {}
 
         def track(obj):
@@ -152,7 +140,7 @@ class Command(BaseCommand):
             actor = track(
                 User.objects.create_superuser(
                     username=admin_username,
-                    password=LOCAL_DEMO_ADMIN_PASSWORD,
+                    password=LOCAL_DEMO_PASSWORD,
                     email=f"operator@{prefix}.example.test",
                 )
             )
@@ -161,7 +149,7 @@ class Command(BaseCommand):
             role: track(
                 User.objects.create_user(
                     username=f"{prefix}-{role}",
-                    password=password,
+                    password=LOCAL_DEMO_PASSWORD,
                     email=f"{role}@{prefix}.example.test",
                     first_name="کاربر دمو",
                     last_name=role,
@@ -416,6 +404,7 @@ class Command(BaseCommand):
             "records": records,
         }
         DemoDataset.objects.create(namespace=namespace, created_by=actor, manifest=manifest)
+        self._created_demo_users = True
         if admin_created:
             self._created_admin_username = actor.username
         return manifest
