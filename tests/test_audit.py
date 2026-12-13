@@ -450,6 +450,7 @@ def test_every_current_action_has_a_safe_metadata_contract():
         "billing.order_created",
         "billing.order_cancelled",
         "billing.payment_confirmed",
+        "billing.payment_verified",
         "entitlement.extended",
         "organization.created",
         "membership.changed",

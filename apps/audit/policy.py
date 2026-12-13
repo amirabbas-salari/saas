@@ -70,6 +70,7 @@ METADATA_FIELDS = {
     "usage.consumption": {"product_id": _uuid},
     "usage.release": {"product_id": _uuid},
     "usage.expiration": {"product_id": _uuid},
+    "billing.payment_verified": {"product_id": _uuid},
     "billing.order_created": {},
     "billing.order_cancelled": {},
     "billing.payment_confirmed": {},

@@ -1,5 +1,13 @@
 # ترتیب تکمیل اپ‌ها
 
+> نسخهٔ اتصال فعلی: [راهنمای نهایی HiFlow با پرداخت دستی و provisioning](hiflow-connection-runbook.md).
+> بخش‌های تاریخی این سند دربارهٔ نبود provisioning، رسید یا adapter با این راهنما تکمیل می‌شوند.
+
+> به‌روزرسانی: [مرحلهٔ اول اتصال سرویس](service-integration.md) پیاده شده است:
+> احراز هویت opaque backend، allowlist سازمان/محصول و API خواندن mapping/export/ack.
+> اشاره‌های تاریخی به نبود adapter مرکزی با این سند تکمیل می‌شوند؛ خود HiFlow، SSO،
+> provisioning، پرداخت آنلاین و reconciliation خودکار هنوز پیاده نشده‌اند.
+
 اصل کار: **هر مرحله یک اپ**؛ دامنه و موارد خارج از دامنه روشن، منطق نوشتن در service،
 خواندن در selector، API و Swagger هم‌زمان با پیاده‌سازی، تست مجوز/tenant/rollback و در صورت
 نیاز هم‌زمانی واقعی PostgreSQL، سپس مستندات و گزارش نتیجه. «تکمیل» برای قرارداد همان مرحله

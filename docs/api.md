@@ -1,5 +1,8 @@
 # API v1 — current platform
 
+Backend-only scoped service endpoints are documented in [service integration](service-integration.md).
+Current surface: **81 paths / 94 operations**; existing browser API contracts are unchanged.
+
 Interactive Swagger UI: `GET /api/docs` (public; no login or redirect required).
 `GET /api/docs/` is also supported; the old `/api/v1/docs/` route is removed.
 Machine-readable OpenAPI: `GET /api/v1/schema/` (public; no login required).
@@ -296,3 +299,5 @@ runs and are no-store for APIs. See accounts.md for configuration and system-che
 یک‌بارمصرف مقید به نشست/کاربر/سازمان/Origin اضافه شدند. صدور با session+CSRF و handshake
 با subprotocol notifications.ticket.v1 و اولین پیام authenticate انجام می‌شود؛ URL تیکت ندارد.
 قرارداد، نمونه پاسخ و اتصال فرانت‌اند، حدود و migration در [مستندات تیکت](notification-metadata-and-tickets.md).
+
+Manual-payment / federation connection release: [runbook](hiflow-connection-runbook.md).

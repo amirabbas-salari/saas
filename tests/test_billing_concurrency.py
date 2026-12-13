@@ -7,7 +7,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection, connections
 
-from apps.billing.models import ManualPayment, Order, Subscription
+from apps.billing.models import ManualPayment, Order, SettlementClaim, Subscription
 from apps.billing.services import cancel_order, confirm_manual_payment, create_order, publish_offer
 from apps.entitlements.models import FeatureGrant
 from apps.integrations.models import OutboxEvent
@@ -100,13 +100,16 @@ def test_settlement_reference_race_across_tenants(owner, org, outsider, offer, p
     other = create_organization(actor=platform_operator, owner=outsider, name="Other")
     first, second = make_order(owner, org, offer), make_order(outsider, other, offer)
     insertion_barrier = Barrier(2)
-    original_create = ManualPayment.objects.create
+    # Global uniqueness now lives at the common legacy/detached claim boundary.
+    original_create = SettlementClaim.objects.create
 
     def competing_create(**kwargs):
         insertion_barrier.wait(timeout=10)
         return original_create(**kwargs)
 
-    with patch("apps.billing.services.ManualPayment.objects.create", side_effect=competing_create):
+    with patch(
+        "apps.billing.payment_services.SettlementClaim.objects.create", side_effect=competing_create
+    ):
         results = parallel(
             [
                 lambda: pay(first, platform_operator.pk, "global-ref"),

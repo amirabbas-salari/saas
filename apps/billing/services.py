@@ -192,6 +192,10 @@ def cancel_order(*, actor, organization_id, order_id):
     org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
     require_owner(user=actor, organization_id=org.pk)
     order = get_object_or_404(Order, pk=order_id, organization=org)
+    from .models import PaymentAuthorization
+
+    if PaymentAuthorization.objects.filter(order=order).exists():
+        raise DomainError("payment_already_verified", "Verified payment cannot be cancelled.")
     if order.status == Order.Status.PAID:
         raise DomainError("order_already_paid", "Paid orders cannot be cancelled or refunded here.")
     if order.status == Order.Status.PENDING:
@@ -212,10 +216,16 @@ def next_month(at):
 
 @sensitive_variables("settlement_reference")
 @transaction.atomic
-def confirm_manual_payment(
-    *, actor, organization_id, order_id, settlement_reference, amount_irr, currency
+def _apply_manual_payment(
+    *,
+    actor,
+    organization_id,
+    order_id,
+    settlement_reference,
+    amount_irr,
+    currency,
+    authorization=None,
 ):
-    require_operator(actor)
     if not _reference(settlement_reference) or type(amount_irr) is not int or currency != "IRR":
         _invalid()
     org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
@@ -231,9 +241,20 @@ def confirm_manual_payment(
         return order
     if order.status != Order.Status.PENDING:
         raise DomainError("order_cancelled", "Cancelled orders cannot be paid.")
+    from .payment_services import claim_reference, require_no_pending_payment
+
+    require_no_pending_payment(
+        org, order.offer.product_id, exclude_order_id=order.pk if authorization else None
+    )
+    claim_reference(order=order, reference=settlement_reference)
     subscription = _check_subscription(org, order.offer)
-    start = max(timezone.now(), subscription.ends_at) if subscription else timezone.now()
-    end = next_month(start)
+    if authorization:
+        if authorization.previous_end != (subscription.ends_at if subscription else None):
+            raise DomainError("subscription_conflict", "Verified period requires reconciliation.")
+        start, end = authorization.period_start, authorization.period_end
+    else:
+        start = max(timezone.now(), subscription.ends_at) if subscription else timezone.now()
+        end = next_month(start)
     # Unique global settlement reference also serializes concurrent cross-tenant reuse.
     try:
         with transaction.atomic():
@@ -294,3 +315,20 @@ def confirm_manual_payment(
         organization=org, actor=actor, action="billing.payment_confirmed", target_id=order.pk
     )
     return order
+
+
+@sensitive_variables("settlement_reference")
+@transaction.atomic
+def confirm_manual_payment(
+    *, actor, organization_id, order_id, settlement_reference, amount_irr, currency
+):
+    """Legacy atomic path preserved; detached authorizations must use reconciliation."""
+    require_operator(actor)
+    return _apply_manual_payment(
+        actor=actor,
+        organization_id=organization_id,
+        order_id=order_id,
+        settlement_reference=settlement_reference,
+        amount_irr=amount_irr,
+        currency=currency,
+    )

@@ -153,3 +153,35 @@ class OfferPublication(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     is_available = models.BooleanField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SettlementClaim(models.Model):
+    """One global namespace for legacy and detached manual settlement references."""
+
+    reference = models.CharField(max_length=160, unique=True)
+    order = models.OneToOneField(Order, on_delete=models.PROTECT)
+
+
+class PaymentAuthorization(models.Model):
+    """Durable verified payment, independent of applying subscription/grants."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.OneToOneField(Order, on_delete=models.PROTECT)
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    verified_at = models.DateTimeField(auto_now_add=True)
+    period_start = models.DateTimeField()
+    period_end = models.DateTimeField()
+    previous_end = models.DateTimeField(null=True)
+    proof = models.JSONField()
+    applied_at = models.DateTimeField(null=True)
+    applied_revision = models.PositiveBigIntegerField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(period_end__gt=models.F("period_start")),
+                name="payment_authorization_positive_period",
+            )
+        ]
