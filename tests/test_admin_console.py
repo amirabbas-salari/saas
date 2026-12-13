@@ -557,7 +557,7 @@ def test_demo_bare_command_creates_local_admin_and_replays(settings, monkeypatch
     manifest = json.loads(output.getvalue())
     operator = get_user_model().objects.get(username="demo-showcase-operator")
     assert operator.is_superuser and operator.is_staff and operator.is_active
-    assert operator.check_password(password)
+    assert operator.check_password("DemoPass!123")
     assert manifest["operator"] == {
         "username": operator.username,
         "id": str(operator.pk),
@@ -672,5 +672,58 @@ def test_bare_demo_command_prompts_without_extra_setup(settings, monkeypatch):
     ) as prompt:
         call_command("seed_demo_data", stdout=output)
     assert prompt.call_count == 2
-    assert get_user_model().objects.get(username="demo-showcase-operator").check_password(password)
+    assert (
+        get_user_model()
+        .objects.get(username="demo-showcase-operator")
+        .check_password("DemoPass!123")
+    )
     assert password not in output.getvalue()
+
+
+def test_fixed_demo_admin_password_prints_only_after_creation(settings, monkeypatch):
+    settings.DEBUG = True
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "Test-only-Demo-912!sample")
+    output, console = io.StringIO(), io.StringIO()
+    call_command("seed_demo_data", stdout=output, stderr=console)
+    operator = get_user_model().objects.get(username="demo-showcase-operator")
+    assert operator.check_password("DemoPass!123")
+    assert "Admin username: demo-showcase-operator" in console.getvalue()
+    assert "Admin password: DemoPass!123" in console.getvalue()
+    assert "LOCAL DEMO ONLY" in console.getvalue()
+    assert "DemoPass!123" not in output.getvalue()
+    assert "DemoPass!123" not in json.dumps(DemoDataset.objects.get().manifest)
+    # A subsequent run must not advertise the old password or reset an operator edit.
+    operator.set_password("Changed-demo-only-password!987")
+    operator.save(update_fields=["password"])
+    console = io.StringIO()
+    call_command("seed_demo_data", stdout=io.StringIO(), stderr=console)
+    assert "Admin password:" not in console.getvalue()
+    operator.refresh_from_db()
+    assert operator.check_password("Changed-demo-only-password!987")
+
+
+def test_existing_admin_password_is_neither_changed_nor_advertised(
+    settings, monkeypatch, platform_operator
+):
+    settings.DEBUG = True
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "Test-only-Demo-912!sample")
+    before = platform_operator.password
+    console = io.StringIO()
+    call_command("seed_demo_data", stdout=io.StringIO(), stderr=console)
+    assert "Admin password:" not in console.getvalue()
+    platform_operator.refresh_from_db()
+    assert platform_operator.password == before
+
+
+def test_failed_seed_does_not_print_fixed_admin_credentials(settings, monkeypatch):
+    settings.DEBUG = True
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "Test-only-Demo-912!sample")
+    console = io.StringIO()
+    with patch(
+        "apps.controlplane.management.commands.seed_demo_data.publish_offer",
+        side_effect=RuntimeError("injected"),
+    ):
+        with pytest.raises(RuntimeError):
+            call_command("seed_demo_data", stdout=io.StringIO(), stderr=console)
+    assert "Admin password:" not in console.getvalue()
+    assert not get_user_model().objects.exists()
