@@ -540,3 +540,137 @@ def test_demo_users_cannot_enter_admin(demo):
         client.post(reverse("admin:platform_operation", args=["organization"]), {}).status_code
         == 302
     )
+
+
+def test_demo_bare_command_creates_local_admin_and_replays(settings, monkeypatch):
+    from apps.controlplane.models import PlatformOwnership
+
+    settings.DEBUG = True
+    password = "Test-only-Demo-912!sample"
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", password)
+    output = io.StringIO()
+    # Exercise the actual no-argument parser contract, too.
+    from apps.controlplane.management.commands.seed_demo_data import Command
+
+    assert Command().create_parser("manage.py", "seed_demo_data").parse_args([]).operator is None
+    call_command("seed_demo_data", stdout=output)
+    manifest = json.loads(output.getvalue())
+    operator = get_user_model().objects.get(username="demo-showcase-operator")
+    assert operator.is_superuser and operator.is_staff and operator.is_active
+    assert operator.check_password(password)
+    assert manifest["operator"] == {
+        "username": operator.username,
+        "id": str(operator.pk),
+        "created_by_seed": True,
+    }
+    assert get_user_model().objects.count() == 7
+    assert get_user_model().objects.filter(is_staff=True).count() == 1
+    assert not PlatformOwnership.objects.exists()
+    assert password not in output.getvalue()
+    monkeypatch.delenv("PLATFORM_DEMO_PASSWORD")
+    again = io.StringIO()
+    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+        call_command("seed_demo_data", stdout=again)
+    prompt.assert_not_called()
+    assert json.loads(again.getvalue()) == manifest
+    assert get_user_model().objects.count() == 7
+
+
+def test_demo_bare_command_reuses_existing_admin(settings, platform_operator, monkeypatch):
+    settings.DEBUG = True
+    original_password = platform_operator.password
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "Test-only-Demo-912!sample")
+    output = io.StringIO()
+    call_command("seed_demo_data", stdout=output)
+    manifest = json.loads(output.getvalue())
+    assert manifest["operator"]["id"] == str(platform_operator.pk)
+    assert manifest["operator"]["created_by_seed"] is False
+    platform_operator.refresh_from_db()
+    assert platform_operator.password == original_password
+    assert not get_user_model().objects.filter(username="demo-showcase-operator").exists()
+
+
+def test_demo_explicit_operator_never_falls_back_or_promotes(settings):
+    settings.DEBUG = True
+    user = get_user_model().objects.create_user(username="ordinary", password=None)
+    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+        with pytest.raises(CommandError, match="never promoted"):
+            call_command("seed_demo_data", operator=user.username)
+    prompt.assert_not_called()
+    user.refresh_from_db()
+    assert not user.is_superuser and not user.is_staff
+    assert get_user_model().objects.count() == 1
+    assert not DemoDataset.objects.exists()
+
+
+def test_demo_reserved_admin_collision_never_promotes(settings):
+    settings.DEBUG = True
+    user = get_user_model().objects.create_user(username="demo-showcase-operator", password=None)
+    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+        with pytest.raises(CommandError, match="no privileges changed"):
+            call_command("seed_demo_data")
+    prompt.assert_not_called()
+    user.refresh_from_db()
+    assert not user.is_staff and not user.is_superuser
+    assert get_user_model().objects.count() == 1
+    assert not Product.objects.exists()
+
+
+def test_demo_bare_command_remains_blocked_in_production(settings):
+    settings.DEBUG = False
+    with pytest.raises(CommandError, match="DEBUG"):
+        call_command("seed_demo_data")
+    assert not get_user_model().objects.exists()
+
+
+def test_new_demo_admin_is_rolled_back_with_dataset(settings, monkeypatch):
+    settings.DEBUG = True
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "Test-only-Demo-912!sample")
+    with patch(
+        "apps.controlplane.management.commands.seed_demo_data.publish_offer",
+        side_effect=RuntimeError("injected"),
+    ):
+        with pytest.raises(RuntimeError):
+            call_command("seed_demo_data")
+    assert not get_user_model().objects.exists()
+    assert not DemoDataset.objects.exists()
+    assert not Product.objects.exists()
+
+
+def test_demo_auto_selection_is_stable_and_does_not_reactivate_accounts(settings, monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    settings.DEBUG = True
+    User = get_user_model()
+    first = User.objects.create_superuser(username="first-admin", password=None)
+    second = User.objects.create_superuser(username="second-admin", password=None)
+    disabled = User.objects.create_superuser(
+        username="disabled-admin", password=None, is_active=False
+    )
+    User.objects.filter(pk=first.pk).update(date_joined=timezone.now() - timedelta(days=2))
+    User.objects.filter(pk=second.pk).update(date_joined=timezone.now() - timedelta(days=1))
+    User.objects.filter(pk=disabled.pk).update(date_joined=timezone.now() - timedelta(days=3))
+    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "Test-only-Demo-912!sample")
+    output = io.StringIO()
+    call_command("seed_demo_data", stdout=output)
+    assert json.loads(output.getvalue())["operator"]["id"] == str(first.pk)
+    disabled.refresh_from_db()
+    assert not disabled.is_active
+    assert User.objects.filter(is_superuser=True).count() == 3
+
+
+def test_bare_demo_command_prompts_without_extra_setup(settings, monkeypatch):
+    settings.DEBUG = True
+    monkeypatch.delenv("PLATFORM_DEMO_PASSWORD", raising=False)
+    output = io.StringIO()
+    password = "Test-only-Demo-912!sample"
+    with patch(
+        "apps.controlplane.management.commands.seed_demo_data.getpass",
+        side_effect=[password, password],
+    ) as prompt:
+        call_command("seed_demo_data", stdout=output)
+    assert prompt.call_count == 2
+    assert get_user_model().objects.get(username="demo-showcase-operator").check_password(password)
+    assert password not in output.getvalue()
