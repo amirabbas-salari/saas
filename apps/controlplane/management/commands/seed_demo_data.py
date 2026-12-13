@@ -43,10 +43,13 @@ from apps.usage.services import (
 
 
 class Command(BaseCommand):
-    help = "Seed isolated synthetic demo data (DEBUG only); atomic, replay-safe, no staff/secrets."
+    help = "Seed local data; select an active superuser or create a demo admin (DEBUG only)."
 
     def add_arguments(self, parser):
-        parser.add_argument("--operator", required=True, help="Existing active superuser username")
+        parser.add_argument(
+            "--operator",
+            help="Existing active superuser (optional; default: select/create a local demo admin)",
+        )
         parser.add_argument(
             "--namespace", default="showcase", help="1–24 lowercase ASCII slug chars"
         )
@@ -70,16 +73,21 @@ class Command(BaseCommand):
 
     @sensitive_variables()
     @transaction.atomic
-    def seed(self, namespace, operator_username):
+    def seed(self, namespace, operator_username=None):
         User = get_user_model()
-        try:
-            actor = User.objects.select_for_update().get(
-                username=operator_username, is_active=True, is_staff=True, is_superuser=True
-            )
-        except User.DoesNotExist:
-            raise CommandError(
-                "An existing active superuser is required; no privileges are created."
-            ) from None
+        eligible = User.objects.select_for_update().filter(
+            is_active=True, is_staff=True, is_superuser=True
+        )
+        if operator_username is not None:
+            actor = eligible.filter(username=operator_username).first()
+            if actor is None:
+                raise CommandError(
+                    "--operator must name an existing active staff superuser. "
+                    "Omit --operator to select/create a local demo administrator; "
+                    "existing accounts are never promoted."
+                )
+        else:
+            actor = eligible.order_by("date_joined", "pk").first()
         existing = DemoDataset.objects.filter(namespace=namespace).first()
         if existing:
             if existing.schema_version != 1:
@@ -97,14 +105,22 @@ class Command(BaseCommand):
             or Product.objects.filter(code=prefix).exists()
         ):
             raise CommandError("Demo namespace conflicts with existing data; nothing changed.")
+        admin_username = f"{prefix}-operator"
+        if actor is None and User.objects.filter(username=admin_username).exists():
+            raise CommandError(
+                "Reserved demo administrator username already exists; no privileges changed. "
+                "Choose another --namespace or supply a valid --operator."
+            )
         password = os.environ.get("PLATFORM_DEMO_PASSWORD")
         if password is None:
-            password = getpass("Password for non-staff demo users (not printed): ")
+            password = getpass(
+                "Password for demo users and any NEW demo admin (existing admin unchanged): "
+            )
             if password != getpass("Repeat demo password: "):
                 raise CommandError("Passwords do not match.")
         if len(password) < 12:
             raise CommandError("Demo password must be at least 12 characters.")
-        for name in usernames:
+        for name in usernames + ([admin_username] if actor is None else []):
             try:
                 validate_password(password, user=User(username=name))
             except ValidationError:
@@ -119,6 +135,16 @@ class Command(BaseCommand):
 
         def key(name):
             return uuid5(NAMESPACE_URL, f"platform-local-demo:{namespace}:{name}")
+
+        admin_created = actor is None
+        if admin_created:
+            actor = track(
+                User.objects.create_superuser(
+                    username=admin_username,
+                    password=password,
+                    email=f"operator@{prefix}.example.test",
+                )
+            )
 
         users = {
             role: track(
@@ -351,6 +377,11 @@ class Command(BaseCommand):
             "synthetic_only": True,
             "product_code": prefix,
             "admin_url": "/admin/",
+            "operator": {
+                "username": actor.username,
+                "id": str(actor.pk),
+                "created_by_seed": admin_created,
+            },
             "api_docs_url": "/api/docs/",
             "users": {
                 role: {"username": u.username, "id": str(u.pk), "staff": False}
@@ -368,7 +399,7 @@ class Command(BaseCommand):
             },
             "notes": [
                 "No real HiFlow connection, credentials, signing keys or bank settlement.",
-                "Use existing superuser for admin; demo users are not staff.",
+                "Use the reported operator for admin; the six customer demo users are not staff.",
                 "Rerun returns this manifest without resetting passwords or duplicating data.",
             ],
             "records": records,
