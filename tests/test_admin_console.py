@@ -51,7 +51,7 @@ def test_demo_workflows_and_idempotency(demo, platform_operator):
         m._meta.label: m.objects.count() for m in (Order, Organization, LedgerEntry, Delivery)
     }
     output = io.StringIO()
-    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+    with patch("getpass.getpass") as prompt:
         call_command("seed_demo_data", operator=platform_operator.username, stdout=output)
     prompt.assert_not_called()
     assert json.loads(output.getvalue()) == demo
@@ -417,19 +417,13 @@ def test_replay_operations_preserve_event_identity(admin_client, demo):
         assert replay_model.objects.count() == 1
 
 
-def test_demo_missing_records_and_weak_password_are_refused(
-    demo, platform_operator, settings, monkeypatch
-):
+def test_demo_missing_records_are_refused(demo, platform_operator, settings, monkeypatch):
     get_user_model().objects.filter(pk=demo["users"]["member"]["id"]).update(
         username="changed-demo"
     )
     output = io.StringIO()
     call_command("seed_demo_data", operator=platform_operator.username, stdout=output)
     assert json.loads(output.getvalue()) == demo  # Reruns preserve operator edits.
-    monkeypatch.setenv("PLATFORM_DEMO_PASSWORD", "short")
-    with pytest.raises(CommandError, match="12"):
-        call_command("seed_demo_data", operator=platform_operator.username, namespace="weak")
-    assert not Product.objects.filter(code="demo-weak").exists()
     manifest = DemoDataset.objects.get().manifest
     manifest["records"]["organizations.Organization"].append("00000000-0000-0000-0000-000000000001")
     DemoDataset.objects.update(manifest=manifest)
@@ -569,7 +563,7 @@ def test_demo_bare_command_creates_local_admin_and_replays(settings, monkeypatch
     assert password not in output.getvalue()
     monkeypatch.delenv("PLATFORM_DEMO_PASSWORD")
     again = io.StringIO()
-    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+    with patch("getpass.getpass") as prompt:
         call_command("seed_demo_data", stdout=again)
     prompt.assert_not_called()
     assert json.loads(again.getvalue()) == manifest
@@ -588,12 +582,16 @@ def test_demo_bare_command_reuses_existing_admin(settings, platform_operator, mo
     platform_operator.refresh_from_db()
     assert platform_operator.password == original_password
     assert not get_user_model().objects.filter(username="demo-showcase-operator").exists()
+    assert all(
+        user.check_password("DemoPass!123")
+        for user in get_user_model().objects.filter(username__startswith="demo-showcase-")
+    )
 
 
 def test_demo_explicit_operator_never_falls_back_or_promotes(settings):
     settings.DEBUG = True
     user = get_user_model().objects.create_user(username="ordinary", password=None)
-    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+    with patch("getpass.getpass") as prompt:
         with pytest.raises(CommandError, match="never promoted"):
             call_command("seed_demo_data", operator=user.username)
     prompt.assert_not_called()
@@ -606,7 +604,7 @@ def test_demo_explicit_operator_never_falls_back_or_promotes(settings):
 def test_demo_reserved_admin_collision_never_promotes(settings):
     settings.DEBUG = True
     user = get_user_model().objects.create_user(username="demo-showcase-operator", password=None)
-    with patch("apps.controlplane.management.commands.seed_demo_data.getpass") as prompt:
+    with patch("getpass.getpass") as prompt:
         with pytest.raises(CommandError, match="no privileges changed"):
             call_command("seed_demo_data")
     prompt.assert_not_called()
@@ -661,23 +659,20 @@ def test_demo_auto_selection_is_stable_and_does_not_reactivate_accounts(settings
     assert User.objects.filter(is_superuser=True).count() == 3
 
 
-def test_bare_demo_command_prompts_without_extra_setup(settings, monkeypatch):
+def test_bare_demo_command_is_noninteractive_with_one_password(settings, monkeypatch):
     settings.DEBUG = True
     monkeypatch.delenv("PLATFORM_DEMO_PASSWORD", raising=False)
-    output = io.StringIO()
-    password = "Test-only-Demo-912!sample"
-    with patch(
-        "apps.controlplane.management.commands.seed_demo_data.getpass",
-        side_effect=[password, password],
-    ) as prompt:
-        call_command("seed_demo_data", stdout=output)
-    assert prompt.call_count == 2
-    assert (
-        get_user_model()
-        .objects.get(username="demo-showcase-operator")
-        .check_password("DemoPass!123")
-    )
-    assert password not in output.getvalue()
+    output, console = io.StringIO(), io.StringIO()
+    with (
+        patch("getpass.getpass", side_effect=AssertionError("Must not prompt")),
+        patch("builtins.input", side_effect=AssertionError("Must not read stdin")),
+    ):
+        call_command("seed_demo_data", stdout=output, stderr=console)
+    assert get_user_model().objects.count() == 7
+    assert all(user.check_password("DemoPass!123") for user in get_user_model().objects.all())
+    assert "Demo users password: DemoPass!123" in console.getvalue()
+    assert "Admin password: DemoPass!123" in console.getvalue()
+    assert "DemoPass!123" not in output.getvalue()
 
 
 def test_fixed_demo_admin_password_prints_only_after_creation(settings, monkeypatch):

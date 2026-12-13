@@ -69,10 +69,8 @@ cp .env.example .env
 # پیش از Compose، در .env مقدارهای POSTGRES_DB/USER/PASSWORD را پر کنید و POSTGRES_HOST=db بگذارید.
 # نمونه توسعه: DB=saas، USER=saas، PASSWORD=local-development-only
 docker compose up --build
-# در ترمینال دیگر؛ یک اپراتور مرکزی بسازید (مثلاً با username=central-admin):
-docker compose exec web python manage.py createsuperuser
-# برای داده نمایشی؛ رمز حساب‌های demo به‌صورت تعاملی پرسیده می‌شود:
-docker compose exec web python manage.py bootstrap_demo --operator central-admin --service-feature-id "$HIFLOW_PROJECTS_FEATURE_ID"
+# در ترمینال دیگر؛ ساخت خودکار داده‌ها و مدیر محلی، بدون هیچ پرسش:
+docker compose exec web python manage.py seed_demo_data
 ```
 
 Swagger: `http://localhost:8000/api/docs` (بدون نیاز به ورود).
@@ -80,7 +78,9 @@ Schema: `http://localhost:8000/api/v1/schema/` (بدون نیاز به ورود)
 API: `http://localhost:8000/api/v1/organizations/`.
 ورود با حساب demo: `http://localhost:8000/api-auth/login/`.
 برای مدیریت متادیتا توسط اپراتور مرکزی، [فرمان sync_catalog](docs/catalog.md#مدیریت-مرکزی-از-فرمان-عملیاتی) موجود است.
-برای ایجاد projection نمایشی نیز `HIFLOW_PROJECTS_FEATURE_ID` را از شناسهٔ واقعی قابلیت محصول تنظیم کنید؛ مقدار ساختگی پیش‌فرض نداریم.
+بستهٔ جدید از محصول مستقل `demo-showcase` استفاده می‌کند؛ شناسه‌های آن نمایشی‌اند و اتصال
+واقعی هایفلو محسوب نمی‌شوند. فرمان قدیمی `bootstrap_demo` همچنان برای سناریوی جداگانهٔ
+projection با شناسهٔ واقعی محصول حفظ شده است.
 کاربر demo دسترسی ادمین ندارد. به‌جز login/register عمومی، برای POST/PUT/PATCH/DELETE از session + CSRF استفاده کنید؛
 نشست ایجادشده از صفحه ورود قابل استفاده در frontend هم‌مبدأ است.
 Compose فقط برای توسعه است و PostgreSQL را روی میزبان publish نمی‌کند.
@@ -260,7 +260,8 @@ python manage.py seed_demo_data
 
 مدیر فعال موجود خودکار انتخاب می‌شود؛ اگر مدیری نباشد، فقط در محیط محلی حساب
 `demo-showcase-operator` با رمز نمایشی ثابت `DemoPass!123` ساخته و مشخصات ورود پس از
-موفقیت در کنسول چاپ می‌شود. رمز شش کاربر مشتری با prompt مخفی گرفته می‌شود؛ رمز یا دسترسی مدیر
+موفقیت در کنسول چاپ می‌شود. شش کاربر مشتری نیز همین رمز ثابت را دارند؛ هیچ prompt یا
+تنظیم رمز از environment وجود ندارد. رمز یا دسترسی مدیر
 موجود تغییر نمی‌کند و حساب موجودی ارتقا نمی‌یابد. دادهٔ واقعی هایفلو یا secret اتصال ساخته
 نمی‌شود. فرمان فقط با DEBUG=True اجرا می‌شود و اجرای مجدد همان namespace داده/مدیر/اعتبار
 تکراری نمی‌سازد. برای دیتابیس خام ابتدا migrationهای پروژه را اعمال کنید.
