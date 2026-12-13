@@ -41,6 +41,9 @@ from apps.usage.services import (
     reserve_credits,
 )
 
+# Public, intentionally fixed LOCAL fixture password; never used for existing accounts.
+LOCAL_DEMO_ADMIN_PASSWORD = "DemoPass!123"
+
 
 class Command(BaseCommand):
     help = "Seed local data; select an active superuser or create a demo admin (DEBUG only)."
@@ -63,6 +66,7 @@ class Command(BaseCommand):
         namespace = options["namespace"]
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", namespace):
             raise CommandError("Namespace must be 1–24 lowercase ASCII slug characters.")
+        self._created_admin_username = None
         try:
             manifest = self.seed(namespace, options["operator"])
         except (IntegrityError, ValidationError) as exc:
@@ -70,6 +74,13 @@ class Command(BaseCommand):
                 f"Demo creation refused ({type(exc).__name__}); rolled back."
             ) from None
         self.stdout.write(json.dumps(manifest, ensure_ascii=False, indent=2))
+        if self._created_admin_username:
+            self.stderr.write(
+                "LOCAL DEMO ONLY — never use this public password in production.\n"
+                f"Admin username: {self._created_admin_username}\n"
+                f"Admin password: {LOCAL_DEMO_ADMIN_PASSWORD}\n"
+                "Admin URL: /admin/"
+            )
 
     @sensitive_variables()
     @transaction.atomic
@@ -114,13 +125,13 @@ class Command(BaseCommand):
         password = os.environ.get("PLATFORM_DEMO_PASSWORD")
         if password is None:
             password = getpass(
-                "Password for demo users and any NEW demo admin (existing admin unchanged): "
+                "Password for the six customer demo users (admin password is separate): "
             )
             if password != getpass("Repeat demo password: "):
                 raise CommandError("Passwords do not match.")
         if len(password) < 12:
             raise CommandError("Demo password must be at least 12 characters.")
-        for name in usernames + ([admin_username] if actor is None else []):
+        for name in usernames:
             try:
                 validate_password(password, user=User(username=name))
             except ValidationError:
@@ -141,7 +152,7 @@ class Command(BaseCommand):
             actor = track(
                 User.objects.create_superuser(
                     username=admin_username,
-                    password=password,
+                    password=LOCAL_DEMO_ADMIN_PASSWORD,
                     email=f"operator@{prefix}.example.test",
                 )
             )
@@ -405,4 +416,6 @@ class Command(BaseCommand):
             "records": records,
         }
         DemoDataset.objects.create(namespace=namespace, created_by=actor, manifest=manifest)
+        if admin_created:
+            self._created_admin_username = actor.username
         return manifest
