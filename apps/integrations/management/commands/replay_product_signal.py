@@ -1,10 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
-from django.shortcuts import get_object_or_404
-from django.utils import timezone
 
-from apps.integrations.models import ProductSignal
-from apps.integrations.services import require_replay_operator
+from apps.integrations.product_signals import replay_failed_signal
 
 from ._common import operator, uuid_argument
 
@@ -18,26 +14,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            actor = operator(options["operator"])
-            require_replay_operator(actor)
-            with transaction.atomic():
-                row = get_object_or_404(
-                    ProductSignal.objects.select_for_update(),
-                    pk=options["event"],
-                    failed_at__isnull=False,
-                    published_at=None,
-                )
-                # Explicit immutable replay history separate from credentials.
-                from apps.integrations.models import ProductSignalReplay
-
-                ProductSignalReplay.objects.create(
-                    signal=row, actor=actor, previous_attempts=row.attempts
-                )
-                row.attempts = 0
-                row.failed_at = None
-                row.available_at = timezone.now()
-                row.last_error = ""
-                row.save(update_fields=["attempts", "failed_at", "available_at", "last_error"])
+            replay_failed_signal(actor=operator(options["operator"]), event_id=options["event"])
         except Exception as exc:
             raise CommandError(f"Signal replay refused: {type(exc).__name__}.") from None
         self.stdout.write("Replay scheduled.")

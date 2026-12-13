@@ -1,6 +1,28 @@
 # گزارش بررسی‌ها
 
-## نسخهٔ اتصال HiFlow — پرداخت دستی و provisioning — آخرین اجرا
+## پنل مدیریت و بستهٔ دمو — آخرین اجرا
+
+- کل مجموعه با SQLite: **۱۰۶۵ موفق، ۶۹ skip**.
+- کل مجموعه با PostgreSQL واقعی موقت: **۱۱۳۰ موفق، ۴ skip**؛ فقط guard SQLite و سه تست
+  RabbitMQ زنده skip شدند. دیتابیس و سرور موقت پس از اجرا پاک شدند.
+- **۱۸ تست اختصاصی جدید** برای پنل و دمو موفق‌اند: فهرست/جزئیات همهٔ مدل‌های ثبت‌شده،
+  فرم عملیات، جست‌وجو و فیلتر، لینک و UUID اولیه، confirmation و CSRF، منع CRUD مستقیم
+  حتی برای superuser، مجوز staff و جلوگیری از reset رمز/خودارتقایی، نگهداری مرز مالکیت،
+  پنهان‌ماندن digest/proof/مرجع تسویه، تأیید و ثبت جداگانهٔ پرداخت و retry، replay رویداد و
+  سیگنال، seed تکرارپذیر/rollback/ممانعت در production و منع ورود کاربران دمو به admin.
+- تست‌های قبلی «عدم ثبت مدل در admin» به قرارداد جدید **ثبت فقط‌خواندنی** ارتقا یافتند؛
+  تست HTTP مستقل، add/change/delete تمام مدل‌های دامنه را همچنان مسدود بررسی می‌کند.
+- Ruff check/format **۲۵۹ فایل**، `pip check`، Django check، migration drift، `git diff --check`
+  و OpenAPI validate/fail-on-warn موفق‌اند. collectstatic با **۱۷۹ فایل** موفق است و CSS جدید
+  توسط staticfiles finder پیدا می‌شود.
+- schema عمومی همان **۸۱ مسیر / ۹۴ عملیات HTTP** باقی مانده؛ این مرحله UI ادمین اضافه می‌کند،
+  نه API عمومی جدید. migration تازه: `controlplane.0002_demodataset`.
+- هیچ بانک/SMTP/broker واقعی فراخوانی نشد؛ تست مرورگر بصری/تعاملی و تست بار اجرا نشده‌اند.
+  دادهٔ دمو فقط در دیتابیس‌های موقت تست ساخته شد، نه دیتابیس کاری/production.
+- راهنما: [پنل مدیریت و دادهٔ دمو](admin-and-demo.md).
+
+
+## نسخهٔ اتصال HiFlow — پرداخت دستی و provisioning — اجرای مرحلهٔ قبل
 
 - SQLite: **۱۰۴۷ موفق، ۶۹ skip**؛ PostgreSQL واقعی موقت: **۱۱۱۲ موفق، ۴ skip**.
   skipهای PostgreSQL فقط guard مربوط به SQLite و سه تست live RabbitMQ هستند.

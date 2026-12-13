@@ -1,0 +1,6 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{% block title %}{{ title }} | {{ site_title|default:_("Django site admin") }}{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/platform/console.css' %}">{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header }}</a></div>{% endblock %}
+{% block nav-global %}{% if user.is_staff %}<nav class="platform-nav" aria-label="دسترسی سریع"><a href="{% url 'admin:index' %}">نمای کلی</a><a href="{{ operations_url }}">عملیات کنترل‌شده</a><a href="/api/docs/">قرارداد API</a></nav>{% endif %}{% endblock %}

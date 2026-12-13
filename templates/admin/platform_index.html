@@ -1,0 +1,9 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<section class="platform-overview" dir="rtl" aria-label="وضعیت عملیاتی">
+  <div class="platform-hero"><div><p class="eyebrow">مرکز عملیات پلتفرم</p><h2>مشاهدهٔ روشن؛ تغییرات کنترل‌شده</h2><p>سوابق مالی و عضویت مستقیماً ویرایش نمی‌شوند. عملیات از مسیر قواعد و تاریخچهٔ سیستم انجام می‌شود.</p></div><a class="platform-button" href="{{ operations_url }}">ورود به مرکز عملیات ←</a></div>
+  {% if metric_cards %}<div class="platform-metrics">{% for card in metric_cards %}<a class="platform-card" href="{{ card.url }}"><strong>{{ card.value }}</strong><span>{{ card.label }}</span></a>{% endfor %}</div>{% endif %}
+  <p class="platform-note">تأیید پرداخت به معنی استعلام خودکار بانک نیست. تأیید انتشار پیام نیز به معنی اعمال تغییر در هایفلو نیست.</p>
+</section>
+{{ block.super }}
+{% endblock %}

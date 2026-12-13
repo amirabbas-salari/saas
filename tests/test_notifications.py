@@ -330,8 +330,13 @@ def test_real_session_csrf_and_strict_preference_input(org, owner):
     assert browser.post(read_url, **headers).status_code == 200
 
 
-def test_database_constraints_and_admin_not_registered(delivery):
-    assert all(model not in admin.site._registry for model in (Notification, Delivery, Preference))
+def test_database_constraints_and_admin_readonly(delivery):
+    from config.admin import OperationalRecordAdmin
+
+    assert all(
+        isinstance(admin.site._registry[model], OperationalRecordAdmin)
+        for model in (Notification, Delivery, Preference)
+    )
     for changes in (
         {"status": "unknown"},
         {"channel": "email"},

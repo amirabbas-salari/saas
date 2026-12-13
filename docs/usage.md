@@ -185,7 +185,7 @@ tenant در Outbox سازگار است. تقسیم قفل بر محصول بدو
 Constraints شامل یکتایی کیف، reference جهانی، کلید رزرو در کیف، sequence دفترکل و entry هر
 نوع برای رزرو، مثبت‌بودن مبالغ، نامنفی‌بودن balance، سازگاری فیلدهای terminal و نوع/delta entry
 هستند. بین‌جدولی بودن balance و append-only به service/مجوز DB و reconciliation تکیه دارد؛
-Django save/bulk_update/raw SQL مسیر دامنه مجاز نیست. مدل‌ها admin عمومی یا ویرایش آزاد ندارند.
+Django save/bulk_update/raw SQL مسیر دامنه مجاز نیست. مدل‌ها در ادمین مرکزی فقط‌خواندنی‌اند؛ تخصیص اعتبار از فرم کنترل‌شده به سرویس دامنه می‌رود.
 
 Actionهای جدید: `usage.allocation`، `usage.reservation`، `usage.consumption`، `usage.release`،
 `usage.expiration`. target_id شناسه LedgerEntry است و metadata فقط product_id؛ reference،
@@ -219,3 +219,6 @@ release/allocation و cleanup هم‌زمان. تست بار، clock skew، work
 و migration/test مستقل نیاز دارد؛ entry قدیمی را برای آن ویرایش نکنید.
 
 اعتبار مصرفی، permission فردی ایجاد نمی‌کند؛ نقش‌ها و مجوزهای محصول در خود محصول تعریف و اعمال می‌شوند.
+
+
+مشاهدهٔ مرکزی staff با مجوزهای صریح Django و عملیات کنترل‌شده: [پنل مدیریت](admin-and-demo.md).
