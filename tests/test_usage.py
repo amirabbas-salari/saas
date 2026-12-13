@@ -582,7 +582,12 @@ def test_owner_in_another_org_cannot_read_foreign_wallet(client, wallet, owner, 
 def test_usage_models_not_editable_from_admin():
     from django.contrib import admin
 
-    assert all(model not in admin.site._registry for model in (Wallet, Reservation, LedgerEntry))
+    from config.admin import OperationalRecordAdmin
+
+    assert all(
+        isinstance(admin.site._registry[model], OperationalRecordAdmin)
+        for model in (Wallet, Reservation, LedgerEntry)
+    )
 
 
 @pytest.mark.parametrize("seconds", [1, 7 * 86400])

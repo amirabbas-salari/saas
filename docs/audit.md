@@ -143,7 +143,7 @@ AuditEntry و OutboxEvent یک تراکنش‌اند؛ شکست Audit یا Outbo
 Outbox هنوز at-least-once است؛ این مرحله worker/broker واقعی اضافه نمی‌کند.
 
 این جدول از API append-only است، **نه** WORM، امضاشده یا tamper-proof. مالک DB، shell یا ORM
-خام می‌تواند آن را تغییر دهد. عدم ثبت در admin و PROTECT روی actor/organization جلوی همه
+خام می‌تواند آن را تغییر دهد. ثبت فقط‌خواندنی در admin و PROTECT روی actor/organization جلوی همه
 دستکاری‌ها را نمی‌گیرد. نیاز به عدم‌انکار/الزام حقوقی، طراحی ذخیره مستقل و بازبینی امنیتی می‌خواهد.
 
 ## ایندکس و نگهداری
@@ -185,3 +185,6 @@ Notifications اکنون `official_notice` الزامی با اولویت بال
 گزارش زیر `/api/v1/organizations/{organization_id}/notices/` است؛ جزئیات، حدود audience،
 idempotency و rollback در [قرارداد Notifications](notifications.md). رویداد `notice.sent`
 فقط recipient_count دارد؛ consumer allowlist باید به‌روز باشد. read اثبات حقوقی نیست.
+
+
+مشاهدهٔ مرکزی staff با مجوزهای صریح Django و عملیات کنترل‌شده: [پنل مدیریت](admin-and-demo.md).

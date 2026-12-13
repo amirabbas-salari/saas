@@ -1,0 +1,2 @@
+{% extends "admin/change_form.html" %}
+{% block form_top %}<div class="platform-note" dir="rtl">این رکورد فقط برای مشاهده است؛ ویرایش مستقیم و حذف آن غیرفعال است. از عملیات کنترل‌شده استفاده کنید تا قواعد، تاریخچه و همگام‌سازی رعایت شوند.</div>{% if record_operations %}<nav class="platform-record-actions" dir="rtl" aria-label="عملیات این رکورد">{% for item in record_operations %}<a class="button" href="{{ item.url }}">{{ item.title }}</a>{% endfor %}</nav>{% endif %}{{ block.super }}{% endblock %}

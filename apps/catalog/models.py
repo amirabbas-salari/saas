@@ -41,7 +41,7 @@ class CatalogChange(models.Model):
     """Central metadata history; deliberately not attached to an arbitrary organization.
 
     Written only by the catalog service in the same transaction as metadata changes.
-    Not registered in admin; no update/delete API. This is not tamper-proof storage.
+    Read-only in admin; no update/delete API. This is not tamper-proof storage.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

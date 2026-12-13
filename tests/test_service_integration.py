@@ -364,8 +364,12 @@ def test_authorization_header_redacted_from_debug_metadata():
     )
 
 
-def test_service_models_not_exposed_in_admin():
+def test_service_models_are_readonly_in_admin():
     from django.contrib import admin
 
-    assert ServiceCredential not in admin.site._registry
-    assert ServiceCredentialAudit not in admin.site._registry
+    from config.admin import OperationalRecordAdmin
+
+    assert all(
+        isinstance(admin.site._registry[model], OperationalRecordAdmin)
+        for model in (ServiceCredential, ServiceCredentialAudit)
+    )

@@ -45,3 +45,13 @@ class GovernanceEvent(models.Model):
     target_id = models.UUIDField()
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DemoDataset(models.Model):
+    """Local-only seed receipt; retry returns this manifest instead of recreating data."""
+
+    namespace = models.SlugField(max_length=32, unique=True)
+    schema_version = models.PositiveSmallIntegerField(default=1, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    manifest = models.JSONField(editable=False)

@@ -113,3 +113,25 @@ def deliver_product_signal(publish=publish_signal):
             update_fields=["attempts", "available_at", "failed_at", "last_error", "published_at"]
         )
         return True
+
+
+@transaction.atomic
+def replay_failed_signal(*, actor, event_id):
+    """Schedule unchanged scoped evidence for retry; never publish inside the request."""
+    from django.shortcuts import get_object_or_404
+
+    from .models import ProductSignalReplay
+    from .services import require_replay_operator
+
+    require_replay_operator(actor)
+    row = get_object_or_404(
+        ProductSignal.objects.select_for_update(),
+        pk=event_id,
+        failed_at__isnull=False,
+        published_at=None,
+    )
+    ProductSignalReplay.objects.create(signal=row, actor=actor, previous_attempts=row.attempts)
+    row.attempts, row.failed_at, row.last_error = 0, None, ""
+    row.available_at = timezone.now()
+    row.save(update_fields=["attempts", "failed_at", "available_at", "last_error"])
+    return row
