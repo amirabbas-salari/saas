@@ -22,6 +22,10 @@ def exception_handler(exc, context):
 # recognize a setting ending in URL. Redact it even on local technical debug pages.
 class PlatformExceptionReporterFilter(SafeExceptionReporterFilter):
     def cleanse_setting(self, key, value):
-        if key == "INTEGRATIONS_RABBITMQ_URL":
+        if isinstance(key, str) and key.upper() in {
+            "INTEGRATIONS_RABBITMQ_URL",
+            "HTTP_AUTHORIZATION",
+            "AUTHORIZATION",
+        }:
             return self.cleansed_substitute
         return super().cleanse_setting(key, value)

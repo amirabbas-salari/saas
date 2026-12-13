@@ -1,8 +1,9 @@
-"""Trusted in-process contract for a future AUTHENTICATED product adapter, not an HTTP API.
+"""Internal commercial contract, exposed separately by the scoped service HTTP adapter.
 
 Outbox carries a change signal. Export builds full desired organization/product state;
 only an explicit exact-revision/digest applied acknowledgement marks it acknowledged.
-No transport, remote account creation or product authorization is simulated here.
+No remote account creation or product authorization is simulated here.
+service_api authenticates/scopes the network caller before invoking these functions.
 """
 
 import hashlib

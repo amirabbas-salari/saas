@@ -56,7 +56,7 @@ def test_every_resolved_api_method_is_documented(schema):
     documented = {(path, method) for path, ops in schema["paths"].items() for method in ops}
     assert resolved == documented
     assert (
-        len(resolved) == 75
+        len(resolved) == 94
     )  # Explicit snapshot of the current surface, including both me aliases.
     ids = []
     tags = {tag["name"] for tag in schema["tags"]}
@@ -81,6 +81,11 @@ def test_session_and_csrf_security_matches_runtime(schema):
     for path, operations in paths.items():
         for method, operation in operations.items():
             security = operation.get("security", [])
+            if path.startswith("/api/v1/service/"):
+                assert security == [{"serviceBearer": []}]
+                assert "401" in operation["responses"] and "403" in operation["responses"]
+                assert "csrfAuth" not in str(security) and "cookieAuth" not in str(security)
+                continue
             if path in {"/api/v1/accounts/login/", "/api/v1/accounts/register/"}:
                 assert method == "post" and not security
                 assert "403" not in operation["responses"]
@@ -88,7 +93,7 @@ def test_session_and_csrf_security_matches_runtime(schema):
             if method in {"post", "patch", "put", "delete"}:
                 assert security and all("csrfAuth" in item for item in security)
                 assert "403" in operation["responses"]
-            if path.startswith("/health/") or path.endswith("/csrf/"):
+            if path.startswith("/health/") or path.endswith(("/csrf/", "/payment-keys/")):
                 assert not security
             elif path.endswith(("/login/", "/register/", "/invitations/inspect/")):
                 assert security == [{"csrfAuth": []}]

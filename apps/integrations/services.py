@@ -42,6 +42,27 @@ def record_change(*, organization, actor, action, target_id, payload=None):
         event_type=action,
         payload={"target_id": str(target_id), **(payload or {})},
     )
+    # Product peers receive scoped invalidations, never the complete private tenant stream.
+    from .models import OrganizationServiceIdentity, ProductSignal
+
+    mappings = OrganizationServiceIdentity.objects.filter(organization=organization)
+    if action in {"commercial.entitlements_changed", "billing.payment_verified"}:
+        mappings = mappings.filter(product_id=payload["product_id"])
+    elif action == "service_identity.organization_bound":
+        mappings = mappings.filter(pk=target_id)
+    elif action not in {
+        "membership.changed",
+        "membership.access_changed",
+        "invitation.accepted",
+        "organization.ownership_transferred",
+    }:
+        return
+    ProductSignal.objects.bulk_create(
+        [
+            ProductSignal(mapping=mapping, organization_version=organization.version)
+            for mapping in mappings
+        ]
+    )
 
 
 def deliver_one(publish):

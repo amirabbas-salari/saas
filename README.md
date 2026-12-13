@@ -1,5 +1,9 @@
 # SaaS Platform — Django backend
 
+**اتصال HiFlow (پرداخت دستی + هویت فدره‌شده):** [قرارداد، استقرار و قدم‌های بعد](docs/hiflow-connection-runbook.md).
+
+[مرحلهٔ اول اتصال امن سرویس‌ها و APIهای جدید](docs/service-integration.md)
+
 هسته اولیه یک پلتفرم چندمحصولی و چندسازمانی با معماری **Modular Monolith**.
 این نسخه شروع پیاده‌سازی است، نه محصول کامل یا آماده production.
 

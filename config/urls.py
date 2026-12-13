@@ -12,6 +12,14 @@ from apps.billing.api import (
     OrderListView,
     SubscriptionListView,
 )
+from apps.billing.connection_api import (
+    BrowserPaymentStatusView,
+    PaymentPublicKeysView,
+    ServiceOrderCreateView,
+    ServiceOrderDetailView,
+    ServicePaymentRegisterView,
+    ServicePlanView,
+)
 from apps.catalog.api import FeatureDetailView, FeatureListView, ProductDetailView, ProductListView
 from apps.controlplane.api import OrganizationTransferView, PlatformTransferView, ServiceManagerView
 from apps.entitlements.api import (
@@ -20,10 +28,27 @@ from apps.entitlements.api import (
     GrantListView,
     OrganizationSectionsView,
 )
+from apps.integrations.connection_api import (
+    MemberSnapshotCreateView,
+    MemberSnapshotPageView,
+    ProvisionMembershipView,
+    ProvisionOrganizationView,
+    ProvisionUserView,
+    UsageConsumeView,
+    UsageReleaseView,
+    UsageReservationView,
+    UsageReserveView,
+)
 from apps.integrations.identity_api import (
     OrganizationServiceIdentityListView,
     ProductEntitlementSyncListView,
     UserServiceIdentityListView,
+)
+from apps.integrations.service_api import (
+    ServiceEntitlementAckView,
+    ServiceEntitlementView,
+    ServiceOrganizationIdentityView,
+    ServiceUserIdentityView,
 )
 from apps.notifications.api import (
     InboxDetailView,
@@ -61,7 +86,95 @@ from .docs import SwaggerUIView
 from .health import live, ready
 
 org = "api/v1/organizations/<uuid:organization_id>/"
+service_org = "api/v1/service/organizations/<uuid:organization_id>/"
 urlpatterns = [
+    path(
+        "api/v1/service/provision/users/",
+        ProvisionUserView.as_view(),
+        name="service-provision-user",
+    ),
+    path(
+        "api/v1/service/provision/organizations/",
+        ProvisionOrganizationView.as_view(),
+        name="service-provision-org",
+    ),
+    path(
+        service_org + "memberships/",
+        ProvisionMembershipView.as_view(),
+        name="service-provision-member",
+    ),
+    path(
+        service_org + "member-snapshots/",
+        MemberSnapshotCreateView.as_view(),
+        name="service-member-snapshot",
+    ),
+    path(
+        service_org + "member-snapshots/<uuid:snapshot_id>/",
+        MemberSnapshotPageView.as_view(),
+        name="service-member-page",
+    ),
+    path(service_org + "billing/plans/", ServicePlanView.as_view(), name="service-plans"),
+    path(
+        service_org + "billing/orders/",
+        ServiceOrderCreateView.as_view(),
+        name="service-order-create",
+    ),
+    path(
+        service_org + "billing/orders/<uuid:order_id>/",
+        ServiceOrderDetailView.as_view(),
+        name="service-order-detail",
+    ),
+    path(
+        service_org + "billing/orders/<uuid:order_id>/register/",
+        ServicePaymentRegisterView.as_view(),
+        name="service-payment-register",
+    ),
+    path(
+        org + "billing/orders/<uuid:order_id>/payment/",
+        BrowserPaymentStatusView.as_view(),
+        name="browser-payment-status",
+    ),
+    path(
+        "api/v1/billing/payment-keys/", PaymentPublicKeysView.as_view(), name="payment-public-keys"
+    ),
+    path(
+        service_org + "usage/reservations/",
+        UsageReserveView.as_view(),
+        name="service-usage-reserve",
+    ),
+    path(
+        service_org + "usage/reservations/<uuid:reservation_id>/",
+        UsageReservationView.as_view(),
+        name="service-usage-detail",
+    ),
+    path(
+        service_org + "usage/reservations/<uuid:reservation_id>/consume/",
+        UsageConsumeView.as_view(),
+        name="service-usage-consume",
+    ),
+    path(
+        service_org + "usage/reservations/<uuid:reservation_id>/release/",
+        UsageReleaseView.as_view(),
+        name="service-usage-release",
+    ),
+    path(
+        service_org + "identity/",
+        ServiceOrganizationIdentityView.as_view(),
+        name="service-org-identity",
+    ),
+    path(
+        service_org + "users/<uuid:user_id>/identity/",
+        ServiceUserIdentityView.as_view(),
+        name="service-user-identity",
+    ),
+    path(
+        service_org + "entitlements/", ServiceEntitlementView.as_view(), name="service-entitlements"
+    ),
+    path(
+        service_org + "entitlements/ack/",
+        ServiceEntitlementAckView.as_view(),
+        name="service-entitlements-ack",
+    ),
     path(
         org + "notification-dispatches/",
         DispatchCreateView.as_view(),

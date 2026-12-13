@@ -50,6 +50,20 @@ class PlatformAutoSchema(AutoSchema):
                     html=requires_csrf,
                 ),
             )
+        if getattr(self.view, "service_only", False):
+            responses.setdefault(
+                "429",
+                error_response("Authenticated service request budget exhausted.", retry_after=True),
+            )
+            responses.setdefault(
+                "401",
+                error_response(
+                    "Missing, invalid, expired or revoked service credential; HTTPS required."
+                ),
+            )
+            responses["403"] = error_response(
+                "Authenticated service lacks the required operation scope."
+            )
         parameters = operation.get("parameters", [])
         if any(param["in"] == "path" or param["name"] == "page" for param in parameters):
             responses.setdefault(
@@ -82,4 +96,14 @@ class PlatformAutoSchema(AutoSchema):
                         "user_id": "Central user UUID.",
                     }.get(parameter["name"], "UUID of the requested resource."),
                 )
+        if getattr(self.view, "service_only", False):
+            if "404" in responses:
+                responses["404"] = error_response(
+                    "Organization not allowlisted, mapping missing or sync state not found."
+                )
+            for parameter in parameters:
+                if parameter["in"] == "path" and parameter["name"] == "organization_id":
+                    parameter["description"] = (
+                        "Explicit organization allowlist of the authenticated product credential."
+                    )
         return operation

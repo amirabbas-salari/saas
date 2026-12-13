@@ -157,3 +157,88 @@ class ProductEntitlementSync(models.Model):
                 name="sync_export_not_ahead",
             ),
         ]
+
+
+class ServiceCredential(models.Model):
+    """Opaque backend-only credential; raw token is never persisted."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT)
+    token_digest = models.CharField(max_length=64, editable=False)
+    scopes = models.JSONField(editable=False)
+    organization_mappings = models.ManyToManyField(OrganizationServiceIdentity)
+    created_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True)
+
+    class Meta:
+        permissions = [("manage_service_credentials", "Can issue and revoke product credentials")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(expires_at__gt=models.F("created_at")),
+                name="service_credential_positive_ttl",
+            )
+        ]
+
+
+class ServiceCredentialAudit(models.Model):
+    credential = models.ForeignKey(ServiceCredential, on_delete=models.PROTECT)
+    actor = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
+    action = models.CharField(max_length=12, choices=[("issued", "Issued"), ("revoked", "Revoked")])
+    metadata = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(action__in=["issued", "revoked"]),
+                name="service_credential_audit_action",
+            )
+        ]
+
+
+class FederatedOrganization(models.Model):
+    mapping = models.OneToOneField(OrganizationServiceIdentity, on_delete=models.PROTECT)
+    credential = models.ForeignKey(ServiceCredential, on_delete=models.PROTECT)
+    owner_service_user_id = models.CharField(max_length=160)
+    original_name = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MemberSnapshot(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    mapping = models.ForeignKey(OrganizationServiceIdentity, on_delete=models.PROTECT)
+    version = models.PositiveBigIntegerField()
+    rows = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class ProductSignal(models.Model):
+    """Scoped invalidation outbox; versions may skip, never a complete org event stream."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    mapping = models.ForeignKey(OrganizationServiceIdentity, on_delete=models.PROTECT)
+    organization_version = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_at = models.DateTimeField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now)
+    failed_at = models.DateTimeField(null=True)
+    last_error = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mapping", "organization_version"], name="product_signal_unique_version"
+            )
+        ]
+
+
+class ProductSignalReplay(models.Model):
+    signal = models.ForeignKey(ProductSignal, on_delete=models.PROTECT)
+    actor = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
+    previous_attempts = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)

@@ -1,8 +1,49 @@
 # گزارش بررسی‌ها
 
+## نسخهٔ اتصال HiFlow — پرداخت دستی و provisioning — آخرین اجرا
+
+- SQLite: **۱۰۴۷ موفق، ۶۹ skip**؛ PostgreSQL واقعی موقت: **۱۱۱۲ موفق، ۴ skip**.
+  skipهای PostgreSQL فقط guard مربوط به SQLite و سه تست live RabbitMQ هستند.
+- جریان کامل backend: provisioning user با رمز غیرقابل استفاده، سازمان، سفارش delegated،
+  تأیید دستی پایدار، رسید Ed25519، شکست ثبت تجاری، بازیابی receipt، ثبت دوباره بدون تمدید اضافی،
+  snapshot و ack آزموده شد. تست tamper/binding/rotation و مرجع verifier قابل حمل موفق است.
+- چهار رقابت PostgreSQL جدید: تأیید هم‌زمان همان پرداخت، ثبت دوبارهٔ همان receipt، رقابت
+  تأیید دو سفارش برای یک دوره و provisioning هم‌زمان یک subject موفق شدند.
+- topology محصول با binding دقیق در تست adapter بررسی شد؛ outbox scoped روی PostgreSQL
+  برای failure/retry/replay و عدم تغییر event ID/body تست شد. تست شبکهٔ broker واقعی این
+  تحویل اجرا نشده است؛ mock transport را جای broker واقعی معرفی نمی‌کنیم.
+- migration یک دیتابیس legacy واقعی SQLite با پرداخت قبلی، reference را به namespace مشترک
+  منتقل کرد؛ receipt یا credential جعلی ایجاد نکرد و دادهٔ مالی قبلی حفظ شد.
+- Ruff check/format **۲۴۱ فایل**، system check، migration drift، pip check، whitespace diff و
+  OpenAPI validate/fail-on-warn موفق؛ **۸۱ مسیر / ۹۴ عملیات HTTP**.
+- دیتابیس PostgreSQL موقت پس از هر اجرا پاک شد؛ migration/صدور credential/کلید واقعی در
+  محیط عملیاتی انجام نشده است. private key تست فقط در tmp_path موقت بود؛ کلید production تولید نشده.
+- فایل schema تحویلی: docs/contracts/hiflow-platform-openapi.yaml؛ راهنمای پیکربندی، محدودیت‌ها
+  و آزمون مشترک: [runbook](hiflow-connection-runbook.md).
+- این نتیجه، گواه production یا اتصال واقعی HiFlow نیست؛ load، مرورگر، TLS proxy، broker ACL،
+  restore عملیاتی و local activation/saga داخل مخزن HiFlow باید در staging بررسی شوند.
+
+
 این گزارش مربوط به اجراهای محلی است؛ اجراشدن CI روی GitHub یا build شدن Docker را نتیجه نمی‌گیرد.
 
-## دسته‌های اعلان و تیکت WebSocket — آخرین اجرا
+## آداپتور امن سرویس — اجرای پیش از نسخهٔ کامل اتصال
+
+- SQLite: **۱۰۲۰ موفق، ۶۴ skip**؛ PostgreSQL واقعی موقت: **۱۰۸۰ موفق، ۴ skip**.
+  skipهای PostgreSQL فقط guard مخصوص SQLite و سه تست broker زنده‌اند؛ RabbitMQ زنده
+  در این مرحله اجرا نشده است. دیتابیس موقت پس از اجرا پاک شد؛ داده عملیاتی تغییر نکرد.
+- ۳۵ تست جدید غیررقابتی و دو رقابت PostgreSQL برای credential حداقلی، hash-only، scope،
+  allowlist محصول/سازمان، HTTPS، منع fallback نشست، expiry/revoke، CSRF، lookup عضویت فعال،
+  canonical wire digest، export/ack، revision ناسازگار، rollback audit و ابزار اپراتوری موفق‌اند.
+- دو رقابت PostgreSQL: ack شبکه‌ای تکراری idempotent است؛ revoke و ack serialize می‌شوند
+  و درخواست بعد از revoke حتماً 401 می‌گیرد. هیچ ادعای دیدن commit دیتابیس remote نداریم.
+- Ruff check/format **۲۱۸ فایل**، system check، migration drift، schema validate/fail-on-warn،
+  pip check و whitespace diff موفق؛ **۶۶ مسیر / ۷۹ عملیات HTTP**. امنیت OpenAPI مسیرهای
+  سرویس serviceBearer است و قرارداد/CSRF مسیرهای قدیمی حفظ شده است.
+- ابزار pgserver صرفاً داخل venv برای تست دیتابیس موقت نصب شد؛ dependency runtime اضافه نشد.
+- استقرار، صدور credential واقعی، اتصال به HiFlow، تست load/proxy/browser، پرداخت آنلاین،
+  SSO و ثبت مؤخر انجام نشده‌اند. [قرارداد و rollout](service-integration.md).
+
+## دسته‌های اعلان و تیکت WebSocket — اجرای پیش از آداپتور سرویس
 
 - SQLite **۹۸۵ موفق، ۶۲ skip**؛ PostgreSQL واقعی موقت **۱۰۴۳ موفق، ۴ skip**.
   skipهای PostgreSQL فقط guard مخصوص SQLite و سه تست live RabbitMQ هستند.

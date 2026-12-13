@@ -119,7 +119,7 @@ class ProductEntitlementSyncSerializer(serializers.ModelSerializer):
             "organization/feature mapping is missing; otherwise pending until a "
             "trusted product adapter acknowledges the exact exported revision after"
             " its DB commit. No HiFlow transport is installed. Broker confirms do "
-            "not mean applied. No write/ack endpoint."
+            "not mean applied. No browser write/ack; scoped backend endpoints are separate."
         ),
     )
 )

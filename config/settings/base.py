@@ -1,3 +1,4 @@
+import json
 import os
 
 from config.database import database_config
@@ -43,6 +44,17 @@ MIDDLEWARE = [
 API_CSRF_EXEMPT_VIEWS = {
     "apps.accounts.api.LoginView": ("POST",),
     "apps.accounts.api.RegisterView": ("POST",),
+    # Backend-only header credential; no SessionAuthentication/cookie fallback.
+    "apps.integrations.service_api.ServiceEntitlementAckView": ("POST",),
+    "apps.integrations.connection_api.ProvisionUserView": ("POST",),
+    "apps.integrations.connection_api.ProvisionOrganizationView": ("POST",),
+    "apps.integrations.connection_api.ProvisionMembershipView": ("POST",),
+    "apps.integrations.connection_api.MemberSnapshotCreateView": ("POST",),
+    "apps.integrations.connection_api.UsageReserveView": ("POST",),
+    "apps.integrations.connection_api.UsageConsumeView": ("POST",),
+    "apps.integrations.connection_api.UsageReleaseView": ("POST",),
+    "apps.billing.connection_api.ServiceOrderCreateView": ("POST",),
+    "apps.billing.connection_api.ServicePaymentRegisterView": ("POST",),
 }
 
 ROOT_URLCONF = "config.urls"
@@ -138,6 +150,7 @@ SPECTACULAR_SETTINGS = {
         }
     },
     "TAGS": [
+        {"name": "Service integration", "description": "Scoped backend-only product adapters."},
         {"name": "Governance", "description": "Ownership and service managers."},
         {
             "name": "Service identities",
@@ -224,3 +237,11 @@ NOTIFICATION_WS_ALLOW_HTTP = False
 NOTIFICATION_WS_TICKET_TTL_SECONDS = 30
 NOTIFICATION_WS_AUTH_TIMEOUT_SECONDS = 5
 NOTIFICATION_WS_TICKET_USER_LIMIT = 120
+
+# External secret file only; never put PEM private material in settings or the repository.
+BILLING_RECEIPT_PRIVATE_KEY_FILE = os.environ.get("BILLING_RECEIPT_PRIVATE_KEY_FILE", "")
+BILLING_RECEIPT_KEY_ID = os.environ.get("BILLING_RECEIPT_KEY_ID", "")
+BILLING_RECEIPT_ISSUER = os.environ.get("BILLING_RECEIPT_ISSUER", "saas-platform")
+# Public Ed25519 raw keys, base64url by key ID; keep old public keys during rotation.
+
+BILLING_RECEIPT_PUBLIC_KEYS = json.loads(os.environ.get("BILLING_RECEIPT_PUBLIC_KEYS", "{}"))
