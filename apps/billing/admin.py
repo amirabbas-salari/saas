@@ -6,6 +6,9 @@ from . import models
 register_records(
     models,
     {
+        "PaymentVerifierGrant": {"list_filter": ("is_active",)},
+        "PaymentVerifierGrantEvent": {},
+        "PaymentVerificationSubmission": {"search_fields": ("=verification_id",)},
         "Offer": {
             "list_display": (
                 "id",
@@ -39,6 +42,7 @@ register_records(
             "list_display": (
                 "id",
                 "order",
+                "source_service_user_id",
                 "verified_at",
                 "applied_at",
                 "applied_revision",

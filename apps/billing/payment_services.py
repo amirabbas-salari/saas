@@ -49,6 +49,30 @@ def verify_manual_payment(
 ):
     """Operator MUST verify real settlement first. This function never calls a bank."""
     require_operator(actor)
+    return _verify_payment(
+        actor=actor,
+        organization_id=organization_id,
+        order_id=order_id,
+        settlement_reference=settlement_reference,
+        amount_irr=amount_irr,
+        currency=currency,
+    )
+
+
+@sensitive_variables("settlement_reference")
+@transaction.atomic
+def _verify_payment(
+    *,
+    actor,
+    organization_id,
+    order_id,
+    settlement_reference,
+    amount_irr,
+    currency,
+    source_credential=None,
+    source_service_user_id="",
+):
+    """Private shared writer; only operator/delegated policy adapters may enter here."""
     if not _reference(settlement_reference) or type(amount_irr) is not int or currency != "IRR":
         raise DomainError("invalid_billing_input", "Invalid settlement input.", 400)
     org = get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
@@ -75,6 +99,8 @@ def verify_manual_payment(
     authorization = PaymentAuthorization(
         order=order,
         confirmed_by=actor,
+        source_credential=source_credential,
+        source_service_user_id=source_service_user_id,
         period_start=start,
         period_end=next_month(start),
         previous_end=subscription.ends_at if subscription else None,

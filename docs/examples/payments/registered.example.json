@@ -1,0 +1,72 @@
+{
+  "order": {
+    "id": "<ORDER_UUID>",
+    "offer": {
+      "id": "<OFFER_UUID>",
+      "code": "example-monthly-v1",
+      "name": "Illustrative monthly plan",
+      "product_id": "<PRODUCT_UUID>",
+      "amount_irr": 100000,
+      "currency": "IRR",
+      "interval": "calendar_month_utc",
+      "licensed_user_limit": 3,
+      "feature_ids": [
+        "<FEATURE_UUID>"
+      ]
+    },
+    "amount_irr": 100000,
+    "currency": "IRR",
+    "status": "paid",
+    "subscription_id": "<SUBSCRIPTION_UUID>",
+    "period_start": "2026-11-30T12:00:00+00:00",
+    "period_end": "2026-12-30T12:00:00+00:00",
+    "created_at": "2026-11-30T11:55:00Z",
+    "confirmed_at": "2026-11-30T12:01:00Z",
+    "cancelled_at": null
+  },
+  "payment": {
+    "state": "registered",
+    "proof": {
+      "algorithm": "Ed25519",
+      "key_id": "<TRUSTED_SIGNING_KEY_ID>",
+      "claims": {
+        "schema_version": 1,
+        "kind": "manual_payment_authorization",
+        "issuer": "<TRUSTED_PLATFORM_ISSUER>",
+        "audience": "product:<PRODUCT_UUID>",
+        "payment_id": "<PAYMENT_UUID>",
+        "order_id": "<ORDER_UUID>",
+        "product_id": "<PRODUCT_UUID>",
+        "platform_organization_id": "<ORGANIZATION_UUID>",
+        "service_organization_id": "<HIFLOW_ORGANIZATION_ID>",
+        "offer_id": "<OFFER_UUID>",
+        "amount_irr": 100000,
+        "currency": "IRR",
+        "verified_at": "2026-11-30T12:00:00+00:00",
+        "period_start": "2026-11-30T12:00:00+00:00",
+        "period_end": "2026-12-30T12:00:00+00:00",
+        "base_revision": 0,
+        "features": [
+          {
+            "platform_feature_id": "<FEATURE_UUID>",
+            "service_feature_id": "<REAL_HIFLOW_FEATURE_ID_REQUIRED>",
+            "licensed_user_limit": 3
+          }
+        ]
+      },
+      "signature": "<REDACTED_NOT_A_VALID_SIGNATURE>"
+    },
+    "applied_at": "2026-11-30T12:01:00+00:00",
+    "applied_revision": 1
+  },
+  "verification": {
+    "payment_id": "<PAYMENT_UUID>",
+    "source": "service",
+    "confirmed_by_platform_user_id": "<MAPPED_FINANCIAL_APPROVER_UUID>",
+    "source_service_user_id": "<HIFLOW_FINANCIAL_APPROVER_ID>",
+    "settlement_reference": "<CANONICAL_SETTLEMENT_REFERENCE>",
+    "amount_irr": 100000,
+    "currency": "IRR",
+    "verified_at": "2026-11-30T12:00:00+00:00"
+  }
+}

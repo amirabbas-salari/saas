@@ -27,6 +27,7 @@ SCOPES = frozenset(
         "memberships.read",
         "billing.read",
         "billing.write",
+        "billing.verify_payment",
         "usage.write",
     }
 )
@@ -69,6 +70,16 @@ def issue_service_credential(*, actor, product_id, organization_ids, scopes, ttl
         or len(set(organization_ids)) != len(organization_ids)
     ):
         raise DomainError("invalid_service_credential", "Invalid scope, organizations or TTL.", 400)
+    if "billing.verify_payment" in scopes:
+        from apps.billing.services import require_operator
+
+        require_operator(actor)
+        if not organization_ids:
+            raise DomainError(
+                "financial_organization_required",
+                "Financial credentials require explicitly allowed organizations.",
+                400,
+            )
     product = get_object_or_404(Product, pk=product_id)
     mappings = list(
         OrganizationServiceIdentity.objects.filter(

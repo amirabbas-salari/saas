@@ -520,3 +520,33 @@ OPERATIONS.update(
         ),
     }
 )
+
+
+class PaymentVerifierForm(ConfirmedForm):
+    organization_id = forms.UUIDField(label="شناسهٔ سازمان (UUID)")
+    product_id = forms.UUIDField(label="شناسهٔ محصول (UUID)")
+    service_user_id = forms.CharField(label="شناسهٔ واقعی ادمین مالی در محصول", max_length=160)
+    enabled = forms.TypedChoiceField(
+        label="اختیار تأیید واریز",
+        choices=[
+            ("yes", "اعطای اختیار مالی"),
+            ("no", "لغو اختیار مالی"),
+        ],
+        coerce=lambda value: value == "yes",
+    )
+
+
+def payment_verifier(actor, data):
+    from apps.billing.payment_delegation import set_payment_verifier
+
+    return set_payment_verifier(actor=actor, **data)
+
+
+OPERATIONS["payment-verifier"] = Operation(
+    "تفویض تأیید پرداخت به ادمین محصول",
+    "فقط ادمین مالی mapped و عضو فعال؛ scope مالی جداگانه هم لازم است. "
+    "لغو اختیار، رسیدهای پرداخت قبلی را حذف نمی‌کند.",
+    PaymentVerifierForm,
+    "billing.delegate_payment_verification",
+    payment_verifier,
+)

@@ -20,6 +20,10 @@ from apps.billing.connection_api import (
     ServicePaymentRegisterView,
     ServicePlanView,
 )
+from apps.billing.verification_api import (
+    ServicePaymentVerificationListView,
+    ServicePaymentVerificationView,
+)
 from apps.catalog.api import FeatureDetailView, FeatureListView, ProductDetailView, ProductListView
 from apps.controlplane.api import OrganizationTransferView, PlatformTransferView, ServiceManagerView
 from apps.entitlements.api import (
@@ -112,6 +116,16 @@ urlpatterns = [
         service_org + "member-snapshots/<uuid:snapshot_id>/",
         MemberSnapshotPageView.as_view(),
         name="service-member-page",
+    ),
+    path(
+        service_org + "billing/payment-verifications/",
+        ServicePaymentVerificationListView.as_view(),
+        name="service-payment-verifications",
+    ),
+    path(
+        service_org + "billing/orders/<uuid:order_id>/payment-verification/",
+        ServicePaymentVerificationView.as_view(),
+        name="service-payment-verification",
     ),
     path(service_org + "billing/plans/", ServicePlanView.as_view(), name="service-plans"),
     path(

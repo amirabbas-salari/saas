@@ -1,7 +1,12 @@
 # API v1 — current platform
 
+> **تکمیل قرارداد مالی:** [تأیید دوطرفهٔ مرکز / HiFlow](delegated-payment-verification.md).
+> scope جدید `billing.verify_payment` و grant صریح ادمین مالی لازم‌اند؛ `billing.write`
+> مجوز تأیید واریز نیست. این قرارداد، محدودیت‌های تاریخیِ تأیید فقط از مرکز را جایگزین می‌کند.
+
+
 Backend-only scoped service endpoints are documented in [service integration](service-integration.md).
-Current surface: **81 paths / 94 operations**; existing browser API contracts are unchanged.
+Current surface: **83 paths / 97 operations**; existing browser API contracts are unchanged.
 
 Interactive Swagger UI: `GET /api/docs` (public; no login or redirect required).
 `GET /api/docs/` is also supported; the old `/api/v1/docs/` route is removed.
