@@ -68,7 +68,7 @@ def ready(feature, platform_operator, settings, tmp_path):
         actor=platform_operator,
         product_id=feature.product_id,
         organization_ids=[],
-        scopes=sorted(SCOPES),
+        scopes=sorted(SCOPES - {"billing.verify_payment"}),
     )
     client = remote(token)
     user = post(client, "/api/v1/service/provision/users/", {"service_user_id": "local-owner"})

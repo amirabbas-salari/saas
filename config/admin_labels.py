@@ -15,6 +15,9 @@ APP_LABELS = {
 }
 
 MODEL_LABELS = {
+    "PaymentVerifierGrant": "اختیار تأیید مالی محصول",
+    "PaymentVerifierGrantEvent": "تاریخچهٔ تفویض تأیید مالی",
+    "PaymentVerificationSubmission": "دریافت‌های تأیید پرداخت محصول",
     "User": "کاربران",
     "Group": "گروه‌های دسترسی",
     "SecurityEvent": "رویدادهای امنیتی",

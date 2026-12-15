@@ -1,5 +1,10 @@
 # Billing — پلن محصول، سفارش و پرداخت دستی ریالی
 
+> **تکمیل قرارداد مالی:** [تأیید دوطرفهٔ مرکز / HiFlow](delegated-payment-verification.md).
+> scope جدید `billing.verify_payment` و grant صریح ادمین مالی لازم‌اند؛ `billing.write`
+> مجوز تأیید واریز نیست. این قرارداد، محدودیت‌های تاریخیِ تأیید فقط از مرکز را جایگزین می‌کند.
+
+
 > نسخهٔ اتصال فعلی: [راهنمای نهایی HiFlow با پرداخت دستی و provisioning](hiflow-connection-runbook.md).
 > بخش‌های تاریخی این سند دربارهٔ نبود provisioning، رسید یا adapter با این راهنما تکمیل می‌شوند.
 
@@ -31,7 +36,8 @@ superuser یا نقش مدیریتی پلتفرم هیچ bypass tenant ندار�
 - **Order**: snapshot مبلغ و اشاره به نسخه ثابت پلن، سازنده، کلید idempotency مختص سازمان،
   وضعیت pending/paid/cancelled و در صورت تأیید، دورهٔ دقیق خریداری‌شده.
 - **ManualPayment**: یک پرداخت برای هر سفارش، reference تسویه globally unique، مبلغ، اپراتور
-  تأییدکننده و زمان. reference فقط در DB داخلی است، نه API/Audit/Outbox یا خروجی فرمان.
+  تأییدکننده و زمان. reference در Audit/Outbox، API عادی یا خروجی فرمان نیست؛
+  فقط API مالی جدید با scope `billing.verify_payment` آن را برای تطبیق دو سامانه برمی‌گرداند.
 - **Subscription**: یک اشتراک برای هر organization/product با نسخه پلن ثابت و پایان پرداخت‌شده.
 - **SubscriptionGrant**: نگاشت grantهای متعلق به همین subscription؛ grant قبلی دستی adopt نمی‌شود.
 

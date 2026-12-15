@@ -1,5 +1,10 @@
 # بستهٔ تحویل اتصال پلتفرم به HiFlow
 
+> **تکمیل قرارداد مالی:** [تأیید دوطرفهٔ مرکز / HiFlow](delegated-payment-verification.md).
+> scope جدید `billing.verify_payment` و grant صریح ادمین مالی لازم‌اند؛ `billing.write`
+> مجوز تأیید واریز نیست. این قرارداد، محدودیت‌های تاریخیِ تأیید فقط از مرکز را جایگزین می‌کند.
+
+
 قرارداد تکمیلی قابلیت‌ها، دامنهٔ ظرفیت و چهار API اعتبار ایجنت:
 [Commercial and agent usage contract](hiflow-commercial-usage-contract.md).
 

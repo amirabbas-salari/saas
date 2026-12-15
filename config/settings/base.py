@@ -55,6 +55,7 @@ API_CSRF_EXEMPT_VIEWS = {
     "apps.integrations.connection_api.UsageReleaseView": ("POST",),
     "apps.billing.connection_api.ServiceOrderCreateView": ("POST",),
     "apps.billing.connection_api.ServicePaymentRegisterView": ("POST",),
+    "apps.billing.verification_api.ServicePaymentVerificationView": ("POST",),
 }
 
 ROOT_URLCONF = "config.urls"

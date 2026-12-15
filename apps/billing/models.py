@@ -168,6 +168,10 @@ class PaymentAuthorization(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order = models.OneToOneField(Order, on_delete=models.PROTECT)
     confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    source_credential = models.ForeignKey(
+        "integrations.ServiceCredential", null=True, blank=True, on_delete=models.PROTECT
+    )
+    source_service_user_id = models.CharField(max_length=160, blank=True, default="")
     verified_at = models.DateTimeField(auto_now_add=True)
     period_start = models.DateTimeField()
     period_end = models.DateTimeField()
@@ -183,5 +187,54 @@ class PaymentAuthorization(models.Model):
             models.CheckConstraint(
                 condition=models.Q(period_end__gt=models.F("period_start")),
                 name="payment_authorization_positive_period",
+            )
+        ]
+
+
+class PaymentVerifierGrant(models.Model):
+    """Explicit central delegation to a mapped financial approver in one organization."""
+
+    mapping = models.ForeignKey(
+        "integrations.OrganizationServiceIdentity", on_delete=models.PROTECT
+    )
+    service_user = models.ForeignKey("integrations.UserServiceIdentity", on_delete=models.PROTECT)
+    is_active = models.BooleanField(default=True)
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        permissions = [
+            ("delegate_payment_verification", "Can delegate manual settlement verification")
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mapping", "service_user"],
+                name="billing_unique_payment_verifier",
+            )
+        ]
+
+
+class PaymentVerifierGrantEvent(models.Model):
+    grant = models.ForeignKey(PaymentVerifierGrant, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    enabled = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PaymentVerificationSubmission(models.Model):
+    """Immutable product-scoped request receipt; neither another payment nor subscription."""
+
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT)
+    verification_id = models.UUIDField()
+    order = models.ForeignKey(Order, on_delete=models.PROTECT)
+    credential = models.ForeignKey("integrations.ServiceCredential", on_delete=models.PROTECT)
+    verifier = models.ForeignKey(PaymentVerifierGrant, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "verification_id"],
+                name="billing_verification_request_key",
             )
         ]

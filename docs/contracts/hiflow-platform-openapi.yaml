@@ -5887,6 +5887,272 @@ paths:
                     type: string
                   detail:
                     type: string
+  /api/v1/service/organizations/{organization_id}/billing/orders/{order_id}/payment-verification/:
+    get:
+      operationId: api_v1_service_organizations_billing_orders_payment_verification_retrieve
+      description: billing.verify_payment and allowed organization. Read-only; no
+        approval grant needed to reconcile. Reference is visible only in this financial
+        API.
+      summary: Recover central or delegated settlement evidence
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: UUID of the requested resource.
+      - in: path
+        name: organization_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: Explicit organization allowlist of the authenticated product
+          credential.
+      tags:
+      - Service integration
+      security:
+      - serviceBearer: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPurchase'
+          description: ''
+        '403':
+          description: Authenticated service lacks the required operation scope.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '429':
+          description: Authenticated service request budget exhausted.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+          headers:
+            Retry-After:
+              description: Seconds to wait before attempting sign-in again.
+              schema:
+                type: integer
+                minimum: 1
+        '401':
+          description: Missing, invalid, expired or revoked service credential; HTTPS
+            required.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '404':
+          description: Organization not allowlisted, mapping missing or sync state
+            not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+    post:
+      operationId: api_v1_service_organizations_billing_orders_payment_verification_create
+      description: 'billing.verify_payment AND an explicit active approver grant for
+        this product/org. The backend must authenticate its financial approver and
+        verify bank settlement. Not a bank lookup. Stable verification_id, reference,
+        amount and approver on retry. Shares global settlement claims with central
+        approval; identical approval returns the original evidence, never another
+        period. Does NOT register subscription. Financial response contains sensitive
+        settlement reference: never log/cache.'
+      summary: Record a centrally delegated product financial approval
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: UUID of the requested resource.
+      - in: path
+        name: organization_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: Explicit organization allowlist of the authenticated product
+          credential.
+      tags:
+      - Service integration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentVerificationInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentVerificationInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentVerificationInputRequest'
+        required: true
+      security:
+      - serviceBearer: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPurchase'
+          description: ''
+        '403':
+          description: Authenticated service lacks the required operation scope.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '429':
+          description: Authenticated service request budget exhausted.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+          headers:
+            Retry-After:
+              description: Seconds to wait before attempting sign-in again.
+              schema:
+                type: integer
+                minimum: 1
+        '401':
+          description: Missing, invalid, expired or revoked service credential; HTTPS
+            required.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '404':
+          description: Organization not allowlisted, mapping missing or sync state
+            not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '400':
+          description: Invalid input; see field-keyed validation errors.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '409':
+          description: payment_reference_used, payment_conflict, verification_key_conflict,
+            payment_mismatch, payment_registration_pending, order_not_pending.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '503':
+          description: 'payment_signing_unavailable: durable verification was not
+            committed.'
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
   /api/v1/service/organizations/{organization_id}/billing/orders/{order_id}/register/:
     post:
       operationId: api_v1_service_organizations_billing_orders_register_create
@@ -5921,6 +6187,108 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PurchaseOutput'
+          description: ''
+        '403':
+          description: Authenticated service lacks the required operation scope.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '429':
+          description: Authenticated service request budget exhausted.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+          headers:
+            Retry-After:
+              description: Seconds to wait before attempting sign-in again.
+              schema:
+                type: integer
+                minimum: 1
+        '401':
+          description: Missing, invalid, expired or revoked service credential; HTTPS
+            required.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+        '404':
+          description: Organization not allowlisted, mapping missing or sync state
+            not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Domain errors use code/detail; DRF errors use detail
+                  or field-keyed validation errors. Validation values can be nested
+                  objects or arrays.
+                additionalProperties: true
+                properties:
+                  code:
+                    type: string
+                  detail:
+                    type: string
+  /api/v1/service/organizations/{organization_id}/billing/payment-verifications/:
+    get:
+      operationId: api_v1_service_organizations_billing_payment_verifications_retrieve
+      description: billing.verify_payment. Includes central purchases unknown to product
+        and historic paid orders without signed proof. Full paginated scan, NOT changes-since
+        or a consistent snapshot. Poll periodically and rescan after reconnect; new
+        approvals during pagination may require another full scan. Never log sensitive
+        references.
+      summary: Reconcile all central/delegated verified orders in this product/organization
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: Explicit organization allowlist of the authenticated product
+          credential.
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: Page number, 50 payments per page.
+      tags:
+      - Service integration
+      security:
+      - serviceBearer: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPage'
           description: ''
         '403':
           description: Authenticated service lacks the required operation scope.
@@ -7712,6 +8080,11 @@ components:
           format: int64
       required:
       - amount
+    CurrencyEnum:
+      enum:
+      - IRR
+      type: string
+      description: '* `IRR` - IRR'
     DelegatedOrderInputRequest:
       type: object
       description: Do not silently accept privilege fields or misspelled credential
@@ -7990,6 +8363,43 @@ components:
       - product_authorization_required
       - reason
       - service_feature_id
+    FinancialPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinancialPurchase'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    FinancialPurchase:
+      type: object
+      properties:
+        order:
+          $ref: '#/components/schemas/Order'
+        payment:
+          $ref: '#/components/schemas/PaymentStatus'
+        verification:
+          allOf:
+          - $ref: '#/components/schemas/VerificationRecord'
+          nullable: true
+      required:
+      - order
+      - payment
+      - verification
     Grant:
       type: object
       properties:
@@ -9649,6 +10059,39 @@ components:
         * `unverified` - unverified
         * `verified_pending_registration` - verified_pending_registration
         * `registered` - registered
+    PaymentVerificationInputRequest:
+      type: object
+      description: Do not silently accept privilege fields or misspelled credential
+        fields.
+      properties:
+        service_user_id:
+          type: string
+          minLength: 1
+          pattern: ^[a-zA-Z0-9_.:-]{1,160}$
+        verification_id:
+          type: string
+          format: uuid
+        settlement_reference:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 160
+        amount_irr:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        currency:
+          $ref: '#/components/schemas/CurrencyEnum'
+        bank_verified:
+          type: boolean
+      required:
+      - amount_irr
+      - bank_verified
+      - currency
+      - service_user_id
+      - settlement_reference
+      - verification_id
     PlatformAccess:
       type: object
       properties:
@@ -10163,6 +10606,16 @@ components:
       - offset
       - organization_version
       - snapshot_id
+    SourceEnum:
+      enum:
+      - central
+      - service
+      - legacy
+      type: string
+      description: |-
+        * `central` - central
+        * `service` - service
+        * `legacy` - legacy
     Subscription:
       type: object
       properties:
@@ -10310,6 +10763,39 @@ components:
       - platform_user_id
       - product_id
       - service_user_id
+    VerificationRecord:
+      type: object
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        source:
+          $ref: '#/components/schemas/SourceEnum'
+        confirmed_by_platform_user_id:
+          type: string
+          format: uuid
+        source_service_user_id:
+          type: string
+          nullable: true
+        settlement_reference:
+          type: string
+          description: Financial scope only; do not log.
+        amount_irr:
+          type: integer
+        currency:
+          $ref: '#/components/schemas/CurrencyEnum'
+        verified_at:
+          type: string
+          format: date-time
+      required:
+      - amount_irr
+      - confirmed_by_platform_user_id
+      - currency
+      - payment_id
+      - settlement_reference
+      - source
+      - source_service_user_id
+      - verified_at
     Wallet:
       type: object
       properties:

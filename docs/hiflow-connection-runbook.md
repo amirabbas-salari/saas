@@ -1,5 +1,10 @@
 # نسخهٔ اتصال HiFlow — پرداخت دستی + هویت فدره‌شده، قرارداد v1
 
+> **تکمیل قرارداد مالی:** [تأیید دوطرفهٔ مرکز / HiFlow](delegated-payment-verification.md).
+> scope جدید `billing.verify_payment` و grant صریح ادمین مالی لازم‌اند؛ `billing.write`
+> مجوز تأیید واریز نیست. این قرارداد، محدودیت‌های تاریخیِ تأیید فقط از مرکز را جایگزین می‌کند.
+
+
 بستهٔ تحویل به تیم محصول (نمونهٔ AMQP، digest و چک‌لیست staging):
 [HiFlow integration handoff](hiflow-integration-handoff.md).
 
@@ -50,6 +55,8 @@ timeout تأیید، رسید تصویری، callback مرورگر یا وجود
 | GET `S/billing/plans/` | billing.read | آرایهٔ حداکثر ۱۰۰ پلن همین محصول، IRR |
 | POST `S/billing/orders/` | billing.write | `{service_user_id, offer_id, idempotency_key}` → 201 `{order, payment}` |
 | GET `S/billing/orders/{order_id}/` | billing.read | بازیابی سفارش و وضعیت/رسید تأیید |
+| GET/POST `S/billing/orders/{order_id}/payment-verification/` | billing.verify_payment | بازیابی / ثبت تأیید با grant ادمین مالی؛ [جزئیات](delegated-payment-verification.md) |
+| GET `S/billing/payment-verifications/?page=1` | billing.verify_payment | کشف صفحه‌بندی‌شدهٔ همهٔ تأییدهای مرکزی/محصولی |
 | POST `S/billing/orders/{order_id}/register/` | billing.write | `{}` → ثبت idempotent پرداخت از قبل تأییدشده و `{order, payment}` |
 | POST `S/usage/reservations/` | usage.write | `{amount, idempotency_key, expires_at}` → 201 Reservation |
 | GET `S/usage/reservations/{reservation_id}/` | usage.write | بازیابی وضعیت رزرو |
@@ -59,7 +66,7 @@ timeout تأیید، رسید تصویری، callback مرورگر یا وجود
 | GET `/api/v1/billing/payment-keys/` | عمومی | `{keys: [public JWK]}`؛ فقط کلید عمومی پرداخت، نه login OIDC |
 
 چهار endpoint مرحلهٔ قبلی identity، user identity، entitlements و ack حفظ شده‌اند.
-کل HTTP API اکنون **۸۱ مسیر / ۹۴ عملیات** دارد؛ **۱۵ عملیات** به مرحلهٔ قبل افزوده شده است.
+کل HTTP API اکنون **۸۳ مسیر / ۹۷ عملیات** دارد؛ شامل سه عملیات مالی تفویض‌شدهٔ جدید.
 تمام عملیات در Swagger عمومی `/api/docs` و schema `/api/v1/schema/` مستندند.
 فایل قرارداد قابل تحویل: `docs/contracts/hiflow-platform-openapi.yaml`.
 
