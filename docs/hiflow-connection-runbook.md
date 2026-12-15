@@ -1,5 +1,8 @@
 # نسخهٔ اتصال HiFlow — پرداخت دستی + هویت فدره‌شده، قرارداد v1
 
+بستهٔ تحویل به تیم محصول (نمونهٔ AMQP، digest و چک‌لیست staging):
+[HiFlow integration handoff](hiflow-integration-handoff.md).
+
 این راهنما مرجع تحویل فعلی است و بر بخش‌های تاریخی «هنوز وجود ندارد» در گزارش‌های قبلی مقدم است.
 کد سمت پلتفرم، migrationها، OpenAPI و تست‌ها آماده‌اند؛ **استقرار production، تنظیم secrets،
 اجرای migration عملیاتی، تغییر کد خود HiFlow و تأیید E2E دو سرویس انجام نشده‌اند**.
